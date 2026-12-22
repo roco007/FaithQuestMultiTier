@@ -9,7 +9,7 @@ import { QuestsService } from '../quests.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { CompleteQuestDto, QuestCompletionResultDto } from '../dto/quest.dto.js';
 
-/** Prisma's unique-constraint violation code (MySQL duplicate-key error 1062). */
+/** Prisma's unique-constraint violation code (PostgreSQL error 23505). */
 const UNIQUE_VIOLATION = 'P2002';
 
 /**
@@ -19,7 +19,7 @@ const UNIQUE_VIOLATION = 'P2002';
  * was completed and what it pays out. The client sends only where it is standing;
  * everything else — the distance check, the XP, the level, the badge, the item
  * and the completion record — is computed here, in one transaction, from the
- * quest row in MySQL.
+ * quest row in PostgreSQL.
  */
 @Injectable()
 export class QuestCompletionService {

@@ -79,8 +79,7 @@ export class ShortLinksService {
   /** The stored target for `code`, or a 404. Counts the open. */
   async resolve(code: string): Promise<ShortLinkDto> {
     const normalised = (code ?? '').trim().toUpperCase();
-    // Guard before the lookup: `code` is a `VARCHAR(8)` primary key, and MySQL
-    // answers an over-long value with a data error rather than a miss.
+    // Guard before the lookup: `code` is a `VARCHAR(8)` primary key.
     if (!/^[A-Z0-9]{1,8}$/.test(normalised)) {
       throw ApiException.notFound('NOT_FOUND', NOT_FOUND_MESSAGE);
     }

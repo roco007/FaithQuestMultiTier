@@ -26,11 +26,17 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): void 
     );
   }
 
-  // Database URLs must be MySQL: the Prisma datasource is fixed to mysql, and a
-  // leftover Postgres (or sqlite) URL here would only fail much later, mid-query.
-  if (!/^mysql:\/\//i.test(env.DATABASE_URL as string)) {
+  // Database URLs must be PostgreSQL: the Prisma datasource is fixed to
+  // postgresql, and a leftover MySQL (or sqlite) URL here would only fail much
+  // later, mid-query.
+  if (!/^postgres(ql)?:\/\//i.test(env.DATABASE_URL as string)) {
     throw new Error(
-      'DATABASE_URL must be a MySQL connection string (mysql://…).',
+      'DATABASE_URL must be a PostgreSQL connection string (postgresql://… or postgres://…).',
+    );
+  }
+  if (env.DIRECT_URL && !/^postgres(ql)?:\/\//i.test(env.DIRECT_URL)) {
+    throw new Error(
+      'DIRECT_URL must be a PostgreSQL connection string (postgresql://… or postgres://…).',
     );
   }
 

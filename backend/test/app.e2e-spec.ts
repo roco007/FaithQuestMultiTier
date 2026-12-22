@@ -7,7 +7,7 @@ import { AppModule } from '../src/app.module.js';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter.js';
 
 /**
- * End-to-end walkthrough of the plan's §16 list against the real MySQL
+ * End-to-end walkthrough of the plan's §16 list against PostgreSQL
  * database (migrations applied, seed present): register → login → profile →
  * authoritative completion (award / duplicate / radius) → create & join hunt.
  *
@@ -626,7 +626,7 @@ describe('API e2e — register, login, profile, completion, hunts', () => {
       const unknown = await http().get('/api/v1/links/ZZZZZZ').expect(404);
       assert.equal(unknown.body.error.code, 'NOT_FOUND');
       // `code` is a VARCHAR(8) key: an over-long value must be caught before
-      // MySQL is handed a row it cannot store.
+      // PostgreSQL is handed a row it cannot store.
       const tooLong = await http().get(`/api/v1/links/${'A'.repeat(300)}`).expect(404);
       assert.equal(tooLong.body.error.code, 'NOT_FOUND');
     });

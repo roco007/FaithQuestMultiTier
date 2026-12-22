@@ -1,14 +1,16 @@
-# ── FaithQuest local stack: NestJS API + Next.js frontend (+ optional MySQL) ─
+# ── FaithQuest local stack: NestJS API + Next.js frontend (+ optional Postgres) ─
 # Usage (from the repository root):
-#   cp backend/.env.example backend/.env   # once; fill in real JWT secrets
+#   cp backend/.env.example backend/.env   # once; fill in Supabase URLs + JWT secrets
 #   docker compose up --build                # frontend :3000, api :3001
 #   docker compose exec api npm run prisma:seed   # once: starter catalogue
 #
-# The database is Aiven-hosted MySQL 8 (see DATABASE_URL in backend/.env), so no
-# database container is needed by default. For a fully offline stack:
+# The database is Supabase-hosted PostgreSQL 17 (see DATABASE_URL / DIRECT_URL
+# in backend/.env), so no database container is needed by default. For a fully
+# offline stack:
 #   docker compose --profile local-db up --build
-# which also starts `db` on :3306 — point DATABASE_URL at
-# mysql://faithquest:faithquest@localhost:3306/faithquest in backend/.env.
+# which also starts `db` on :5432 — point DATABASE_URL at
+# postgresql://faithquest:faithquest@db:5432/faithquest in backend/.env (or
+# localhost:5432 when running Prisma from the host).
 #
 # The frontend build needs NEXT_PUBLIC_API_URL at build time (NEXT_PUBLIC_ vars
 # are inlined). The default below points the browser at the host-mapped API;
@@ -17,33 +19,27 @@
 name: faithquest
 
 services:
-  # Optional local MySQL 8, only started with `--profile local-db`.
-  # Not needed for the default stack: backend/.env points at Aiven.
+  # Optional local PostgreSQL 17, only started with `--profile local-db`.
+  # Not needed for the default stack: backend/.env points at Supabase.
   db:
-    image: mysql:8.4
+    image: postgres:17-alpine
     profiles: ["local-db"]
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: faithquest-root
-      MYSQL_USER: faithquest
-      MYSQL_PASSWORD: faithquest
-      MYSQL_DATABASE: faithquest
+      POSTGRES_USER: faithquest
+      POSTGRES_PASSWORD: faithquest
+      POSTGRES_DB: faithquest
     ports:
-      # Host-mapped for local `mysql` / Prisma against the same DB the API uses.
-      - "3306:3306"
-    command:
-      # `utf8mb4` everywhere so the emoji in seeded copy round-trips, and MySQL 8's
-      # default `caching_sha2_password` is kept (the mariadb driver speaks it).
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
+      # Host-mapped for local `psql` / Prisma against the same DB the API uses.
+      - "5432:5432"
     volumes:
-      - mysqldata:/var/lib/mysql
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-pfaithquest-root"]
+      test: ["CMD-SHELL", "pg_isready -U faithquest -d faithquest"]
       interval: 5s
       timeout: 5s
       retries: 20
-      start_period: 20s
+      start_period: 10s
 
   api:
     build:
@@ -52,7 +48,7 @@ services:
     restart: unless-stopped
     depends_on:
       # Only present with `--profile local-db`; `required: false` keeps the
-      # default (Aiven-backed) stack startable without the local container.
+      # default (Supabase-backed) stack startable without the local container.
       db:
         condition: service_healthy
         required: false
@@ -87,4 +83,4 @@ services:
       PORT: "3000"
 
 volumes:
-  mysqldata:
+  pgdata:

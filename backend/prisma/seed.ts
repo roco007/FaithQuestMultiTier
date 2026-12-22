@@ -1,8 +1,7 @@
 import 'dotenv/config'; // Prisma 7 does not load `.env` itself (same note as prisma.config.ts).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { mariadbPoolConfig } from '../src/prisma/mariadbConfig.js';
+import { PrismaPg } from '@prisma/adapter-pg';
 import {
   PrismaClient,
   type ItemRarity,
@@ -139,7 +138,7 @@ async function main(): Promise<void> {
   }
 
   const prisma = new PrismaClient({
-    adapter: new PrismaMariaDb(mariadbPoolConfig(connectionString)),
+    adapter: new PrismaPg({ connectionString }),
   });
 
   try {

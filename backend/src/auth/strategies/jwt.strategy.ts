@@ -10,7 +10,7 @@ import type { JwtPayload, RequestUser } from '../../common/decorators/auth.decor
  *
  * The access token carries the identity directly (no database read per request),
  * which keeps the hot path cheap; anything security-sensitive re-reads the user
- * from MySQL inside the service that needs it.
+ * from PostgreSQL inside the service that needs it.
  */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {

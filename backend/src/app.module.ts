@@ -16,7 +16,7 @@ import { ShortLinksModule } from './links/short-links.module.js';
 /**
  * The application root — a modular monolith (rule #5).
  *
- * One Nest process, one MySQL database, and modules that map onto the
+ * One Nest process, one PostgreSQL database, and modules that map onto the
  * domain rather than onto deployment units. `ConfigModule` is global so any
  * module can inject `ConfigService`; `PrismaModule` is global for the same
  * reason.

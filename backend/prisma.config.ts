@@ -16,6 +16,8 @@ export default defineConfig({
     seed: 'tsx prisma/seed.ts',
   },
   datasource: {
-    url: process.env.DATABASE_URL,
+    // Use DIRECT_URL (Session pooler / direct Postgres on port 5432) for Prisma
+    // CLI migrations so DDL bypasses PgBouncer transaction pooling.
+    url: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
   },
 });

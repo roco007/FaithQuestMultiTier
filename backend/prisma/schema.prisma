@@ -10,18 +10,13 @@
 // source tree, so `nest build` compiles it into `dist/`. Import it as
 // `from '../generated/prisma/client'`.
 //
-// MySQL 8 notes (Aiven-hosted in development):
-//  * Prisma maps a bare `String` to `VARCHAR(191)` — the longest *indexable*
-//    width under `utf8mb4` (MySQL cannot index a `TEXT` column without a prefix
-//    length, and Prisma does not generate prefix indexes). Columns that carry
-//    authored prose and are never indexed or sorted are annotated `@db.Text`,
-//    which has no length ceiling. Short slug-like values that *are* indexed
-//    (`QuestNode.category`) get an explicit `@db.VarChar(64)` instead.
-//    Getting this wrong truncates or rejects user-written hunt descriptions.
-//  * Prisma emits `utf8mb4_unicode_ci` for MySQL tables (Aiven's own default is
-//    `utf8mb4_0900_ai_ci`). Both are case- *and* accent-insensitive, so
-//    `email`/`username` uniqueness is case-insensitive — which is the intended
-//    auth behaviour.
+// PostgreSQL 17 notes (Supabase-hosted):
+//  * Prisma maps a bare `String` to `TEXT` in PostgreSQL (no 191-char ceiling
+//    like MySQL's `utf8mb4` index limit). Columns carrying authored prose are
+//    still annotated `@db.Text`, and short slug-like columns keep `@db.VarChar`.
+//  * Unlike MySQL's `utf8mb4_unicode_ci`, PostgreSQL string comparisons are
+//    case-sensitive by default. `email` is normalised to lowercase in
+//    `RegisterDto` and `LoginDto`; `username` stays exact-case.
 
 generator client {
   // `prisma-client` defaults to ESM, which is what the backend needs: NestJS 12
@@ -32,7 +27,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 // ---------------------------------------------------------------------------
@@ -110,9 +105,7 @@ model PlayerProgress {
   currentXp      Int       @default(0)
   xpForNextLevel Int       @default(300)
   /// A fixed, short label from `rankFor(level)` in `xp.service.ts`
-  /// ("Novice Seeker", "Faith Pilgrim"…), so a bounded varchar — which MySQL
-  /// requires for the literal default below (`TEXT` columns may only carry
-  /// *expression* defaults).
+  /// ("Novice Seeker", "Faith Pilgrim"…), kept as a bounded varchar.
   rankTitle      String    @default("Novice Seeker") @db.VarChar(64)
   currentStreak  Int       @default(0)
   longestStreak  Int       @default(0)
@@ -147,13 +140,8 @@ model QuestNode {
   /// codes and local progress keep addressing the same location.
   slug          String    @unique
   title         String    @db.Text
-  /// `TEXT` may not carry a *literal* default in MySQL — only an expression one —
-  /// and MySQL then normalises the literal to `(_utf8mb4'\'\')` and stores that
-  /// text verbatim in the catalog. `dbgenerated` has to reproduce the normalised
-  /// form byte for byte (backslashes included), or `prisma migrate dev` reports
-  /// phantom drift on every run.
-  subtitle      String    @default(dbgenerated("(_utf8mb4\\'\\')")) @db.Text
-  description   String    @default(dbgenerated("(_utf8mb4\\'\\')")) @db.Text
+  subtitle      String    @default("") @db.Text
+  description   String    @default("") @db.Text
   type          QuestType
   latitude      Decimal   @db.Decimal(10, 7)
   longitude     Decimal   @db.Decimal(10, 7)
@@ -162,9 +150,7 @@ model QuestNode {
   /// The puzzle payload exactly as `types/node.ts` describes it
   /// (`funFact`, `scriptureRef`, MCQ options, scrambled letters, QR value…).
   puzzle        Json?
-  /// Short slug (`exploration`, `wisdom`…). A prefix index is not needed because
-  /// MySQL cannot index a `TEXT` column at all, so this stays a bounded varchar —
-  /// see the `@@index([category])` below.
+  /// Short slug (`exploration`, `wisdom`…). Kept as a bounded varchar.
   category      String?   @db.VarChar(64)
   iconName      String?   @db.Text
   xpReward      Int       @default(100)
@@ -217,10 +203,7 @@ model Hunt {
   status              HuntStatus @default(DRAFT)
   creatorId           String
   /// Author-facing extras the existing creator screen already collects.
-  /// Same `TEXT`-default rule as `QuestNode.subtitle` above: an expression
-  /// default is the only kind MySQL accepts on a `TEXT` column, and the
-  /// normalised catalog form is `(_utf8mb4\'\')`.
-  endAnnouncement     String       @default(dbgenerated("(_utf8mb4\\'\\')")) @db.Text
+  endAnnouncement     String       @default("") @db.Text
   endCharacterAssetId String?
   /// The dealt order of `HuntNode` ids for this publish (`dealPublishedRoute`).
   /// Kept on the hunt so "every publish deals a new order and it travels with
@@ -317,10 +300,11 @@ model HuntParticipant {
   user         User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   checkpoints  HuntCheckpointEvent[]
 
-  /// Both indexes are needed, and neither is redundant. MySQL treats every NULL
-  /// in a unique index as distinct, so `huntId_userId` still enforces "one row
-  /// per player" while letting every guest through, and `huntId_guestToken`
-  /// mirrors it for guests. Between them: exactly one row per identity.
+  /// Both indexes are needed, and neither is redundant. PostgreSQL treats every
+  /// NULL in a unique index as distinct by default, so `huntId_userId` still
+  /// enforces "one row per player" while letting every guest through, and
+  /// `huntId_guestToken` mirrors it for guests. Between them: exactly one row
+  /// per identity.
   @@unique([huntId, userId])
   @@unique([huntId, guestToken])
   @@index([userId])
@@ -439,8 +423,7 @@ model ShortLink {
   /// 6 characters from the shared 32-symbol alphabet (see `short-code.ts`).
   code       String   @id @db.VarChar(8)
   /// Path + fragment of the invite, origin stripped. `Text`, not `VarChar`: a
-  /// self-contained invite is tens of KB once the hunt rides in the fragment,
-  /// and MySQL would reject it at a 191-char (or 65,535-byte) ceiling.
+  /// self-contained invite is tens of KB once the hunt rides in the fragment.
   target     String   @db.Text
   /// sha256 of `target` — fixed 64 hex chars, hence `Char` rather than the
   /// `VarChar` the schema convention reserves for slug-like values. Lets
