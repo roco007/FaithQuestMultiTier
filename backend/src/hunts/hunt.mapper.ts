@@ -59,6 +59,7 @@ export interface HuntPreviewDto {
   shareCode: string;
   status: string;
   stopCount: number;
+  endAnnouncement: string;
 }
 
 export function toHuntPreviewDto(hunt: HuntWithStops): HuntPreviewDto {
@@ -70,6 +71,7 @@ export function toHuntPreviewDto(hunt: HuntWithStops): HuntPreviewDto {
     shareCode: hunt.shareCode,
     status: hunt.status,
     stopCount: hunt.nodes.length,
+    endAnnouncement: hunt.endAnnouncement,
   };
 }
 

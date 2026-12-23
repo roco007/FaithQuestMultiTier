@@ -560,6 +560,47 @@ function matchCharactersByOrder(
   return chars;
 }
 
+/**
+ * Joins a published hunt on the server by its 6-character share code so the
+ * full hunt (stops, route, and guest token) is only handed back *after* join,
+ * never from the public preview endpoint.
+ *
+ * Returns `null` when offline / API disabled so the caller can fall back to
+ * the local cache.
+ */
+export async function joinHuntByShareCode(
+  shareCode: string,
+  teamName?: string,
+): Promise<HuntGame | null> {
+  if (!isApiConfigured()) return null;
+  const code = shareCode.trim().toUpperCase();
+  if (!/^[A-Za-z0-9]{6}$/.test(code)) return null;
+  try {
+    // Reuse a previously issued guest token if this device already holds one
+    // for this hunt (identified by the local cache row with the same shareCode).
+    const existingLocal = (await localGameRepository.listGames()).find(
+      (g) => g.shareCode?.toUpperCase() === code,
+    );
+    const knownServerId = existingLocal ? await serverIdFor(existingLocal.id) : null;
+    const guestToken = knownServerId ? await readGuestToken(knownServerId) : null;
+
+    const joined = await huntsApi.join({
+      shareCode: code,
+      ...(teamName?.trim() ? { teamName: teamName.trim() } : {}),
+      ...(guestToken ? { guestToken } : {}),
+    });
+    if (joined.guestToken) {
+      await writeGuestToken(joined.id, joined.guestToken);
+    }
+    const mapped = dtoToHuntGame(joined, joined.id, null);
+    await localGameRepository.saveGame(mapped);
+    return mapped;
+  } catch (err) {
+    console.warn('[hunts] join by share code skipped:', err);
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The repository
 // ---------------------------------------------------------------------------
@@ -585,17 +626,9 @@ export const remoteGameRepository: GameRepository = {
         await localGameRepository.saveGame(mapped);
         return mapped;
       } catch {
-        // 404 (never synced / unknown) or unreachable — try shareCode if applicable.
-        if (/^[A-Za-z0-9]{6}$/.test(id.trim())) {
-          try {
-            const dto = await huntsApi.findByShareCode(id.trim());
-            const mapped = dtoToHuntGame(dto, dto.id, null);
-            await localGameRepository.saveGame(mapped);
-            return mapped;
-          } catch {
-            // Not found by share code either
-          }
-        }
+        // Not signed in, not a participant yet, or unreachable — fall back to
+        // local cache. Unjoined share codes must use `joinHuntByShareCode`
+        // (via `POST /hunts/join`) instead of the sanitized public preview.
       }
     }
     return localGameRepository.getGame(id);

@@ -9,6 +9,8 @@ import { useAuth } from '../../context/AuthContext';
 import { evaluateProximity } from '../../utils/geo';
 import { buildGameJoinUrl, buildGameShareMessage, currentOrigin, getShareSubject } from '../../services/shareGame';
 import { decodeGameShareCode, encodeGameShareCode } from '../../services/gameRepository';
+import { huntsApi } from '../../lib/api/hunts.api';
+import { isApiConfigured } from '../../lib/api/client';
 import { HuntPlay } from '../../components/HuntPlay';
 import { JoinPreflight } from '../../components/JoinPreflight';
 import { KeyInHand } from '../../components/KeyInHand';
@@ -26,6 +28,21 @@ import type { HuntGame } from '../../types/hunt';
  * device checklist that finally calls `joinGame`.
  */
 type InviteStage = 'confirm' | 'name' | 'permissions';
+
+/**
+ * Minimal hunt details needed by the invite confirmation modal before a player
+ * joins — deliberately matches `HuntPreviewDto` so server invites never require
+ * keys, clues, quiz answers, or coordinates prior to `POST /hunts/join`.
+ */
+interface InvitePreview {
+  id: string;
+  title: string;
+  description: string;
+  creatorName: string;
+  stopCount: number;
+  shareCode?: string;
+  payload?: string;
+}
 
 export default function GamesPage() {
   const {
@@ -77,7 +94,7 @@ export default function GamesPage() {
    * anything is saved, so opening someone's link never silently replaces the
    * hunt they are already playing.
    */
-  const [invited, setInvited] = useState<HuntGame | null>(null);
+  const [invited, setInvited] = useState<InvitePreview | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   /**
    * The device-permission checklist, shown between accepting an invite and
@@ -107,16 +124,55 @@ export default function GamesPage() {
       // again (or re-prompt) if the component remounts later.
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       const decoded = decodeURIComponent(raw).trim();
-      let game = decodeGameShareCode(decoded);
-      if (!game && /^[A-Za-z0-9]{6}$/.test(decoded)) {
-        try {
-          game = await getGame(decoded.toUpperCase());
-        } catch {
-          // not found
+      let preview: InvitePreview | null = null;
+      const decodedGame = decodeGameShareCode(decoded);
+      if (decodedGame) {
+        preview = {
+          id: decodedGame.id,
+          title: decodedGame.title,
+          description: decodedGame.description,
+          creatorName: decodedGame.creatorName,
+          stopCount: decodedGame.characters.length,
+          ...(decodedGame.shareCode ? { shareCode: decodedGame.shareCode } : {}),
+          payload: encodeGameShareCode(decodedGame),
+        };
+      } else if (/^[A-Za-z0-9]{6}$/.test(decoded)) {
+        const upperCode = decoded.toUpperCase();
+        if (isApiConfigured()) {
+          try {
+            const dto = await huntsApi.findByShareCode(upperCode);
+            preview = {
+              id: dto.id,
+              title: dto.title,
+              description: dto.description,
+              creatorName: dto.creatorName,
+              stopCount: dto.stopCount,
+              shareCode: dto.shareCode,
+            };
+          } catch {
+            // Fall back to local cache if already on this device.
+          }
+        }
+        if (!preview) {
+          try {
+            const localGame = await getGame(upperCode);
+            if (localGame) {
+              preview = {
+                id: localGame.id,
+                title: localGame.title,
+                description: localGame.description,
+                creatorName: localGame.creatorName,
+                stopCount: localGame.characters.length,
+                ...(localGame.shareCode ? { shareCode: localGame.shareCode } : {}),
+              };
+            }
+          } catch {
+            // not found
+          }
         }
       }
-      if (game) {
-        setInvited(game);
+      if (preview) {
+        setInvited(preview);
         setInviteStage('confirm');
       } else {
         setInviteError('This invite link is damaged or incomplete. Ask the creator to resend it.');
@@ -141,7 +197,10 @@ export default function GamesPage() {
     setJoining(true);
     setInviteError(null);
     try {
-      const joinPayload = invited.shareCode ?? encodeGameShareCode(invited);
+      const joinPayload = invited.shareCode ?? invited.payload;
+      if (!joinPayload) {
+        throw new Error('This invite link is incomplete. Ask the creator to resend it.');
+      }
       await joinGame(joinPayload, name);
       setInvited(null);
       setInviteStage('confirm');
@@ -653,8 +712,8 @@ export default function GamesPage() {
           <>
             <p className="shareLead">
               <strong>{invited.creatorName}</strong> invites you to join &ldquo;
-              {invited.title}&rdquo; ({invited.characters.length} character
-              {invited.characters.length === 1 ? '' : 's'}). Do you want to join this hunt now?
+              {invited.title}&rdquo; ({invited.stopCount} character
+              {invited.stopCount === 1 ? '' : 's'}). Do you want to join this hunt now?
             </p>
             {invited.description && <p className="shareLead">{invited.description}</p>}
 

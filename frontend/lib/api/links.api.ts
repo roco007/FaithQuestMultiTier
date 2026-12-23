@@ -77,6 +77,9 @@ export async function fetchHuntPreview(shareCode: string): Promise<HuntPreviewDt
       shareCode: typeof data.shareCode === 'string' ? data.shareCode : shareCode.toUpperCase(),
       status: typeof data.status === 'string' ? data.status : 'PUBLISHED',
       stopCount: data.stopCount,
+      ...(typeof data.endAnnouncement === 'string'
+        ? { endAnnouncement: data.endAnnouncement }
+        : {}),
     };
   } catch {
     return null;

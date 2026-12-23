@@ -18,7 +18,7 @@ import {
   extractGameId,
   extractShareCode,
 } from '../services/gameRepository';
-import { remoteGameRepository } from '../services/remoteGameRepository';
+import { joinHuntByShareCode, remoteGameRepository } from '../services/remoteGameRepository';
 import { isApiConfigured } from '@/lib/api/client';
 import { useAuth } from './AuthContext';
 import { generateCharacterKey, keyMatches } from '../utils/keys';
@@ -360,11 +360,18 @@ export const HuntProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const shareCode = extractShareCode(trimmed);
       let game = shareCode ? decodeGameShareCode(shareCode) : null;
 
-      // 2) Short ID — extracted from raw ID or a pasted share message.
+      // 2) Short ID or 6-character server share code — extracted from raw input
+      //    or a pasted share message. Share codes join via `POST /hunts/join`
+      //    so full stop details (keys, questions, coordinates) are only fetched
+      //    once the player actually joins rather than from the public preview.
       if (!game) {
         const id = extractGameId(trimmed);
         if (id) {
-          game = await repository.getGame(id);
+          if (isApiConfigured() && /^[A-Za-z0-9]{6}$/.test(id)) {
+            game = (await joinHuntByShareCode(id, teamName)) ?? (await repository.getGame(id));
+          } else {
+            game = await repository.getGame(id);
+          }
         }
       }
 
@@ -412,7 +419,7 @@ export const HuntProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // the share link), or a deal of the walkable locations for a hunt saved
           // before routes existed. Progress that already exists keeps the route
           // it joined with.
-          route: buildRoute(game.characters),
+          route: game.route && game.route.length > 0 ? game.route : buildRoute(game.characters),
           discoveredCharacterIds: [],
           ...(resolvedTeamName ? { teamName: resolvedTeamName } : {}),
           status: 'active',

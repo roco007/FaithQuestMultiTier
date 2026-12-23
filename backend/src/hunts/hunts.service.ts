@@ -988,16 +988,13 @@ export class HuntsService {
     return toHuntPreviewDto(hunt);
   }
 
-  /** Preview a published hunt by its 6-character share code (public/unauthenticated). */
-  async findByShareCode(code: string): Promise<HuntDto> {
-    const hunt = await this.prisma.hunt.findUnique({
-      where: { shareCode: code.trim().toUpperCase() },
-      include: HUNT_INCLUDE,
-    });
-    if (!hunt || (hunt.status !== 'PUBLISHED' && hunt.status !== 'ACTIVE')) {
-      throw ApiException.notFound('NOT_FOUND', 'No published hunt matches that code.');
-    }
-    return toHuntDto(hunt);
+  /**
+   * Public share-code lookup — intentionally delegates to the sanitized preview
+   * mapper so discovery keys, clues, quiz answers, and GPS coordinates are
+   * never exposed before a player joins via `POST /hunts/join`.
+   */
+  async findByShareCode(code: string): Promise<HuntPreviewDto> {
+    return this.findPreviewByShareCode(code);
   }
 
   /** Shared lookup used by every method above. */

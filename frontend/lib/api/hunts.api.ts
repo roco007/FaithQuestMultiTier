@@ -3,6 +3,7 @@ import type {
   HuntDto,
   HuntJoinDto,
   HuntPlayersDto,
+  HuntPreviewDto,
   HuntProgressDto,
   Paginated,
 } from './types';
@@ -93,9 +94,9 @@ export const huntsApi = {
     return apiRequest<HuntDto>(`/hunts/${encodeURIComponent(huntId)}`);
   },
 
-  /** Preview a published hunt by its 6-character share code (unauthenticated). */
-  findByShareCode(code: string): Promise<HuntDto> {
-    return apiRequest<HuntDto>(`/hunts/by-code/${encodeURIComponent(code)}`);
+  /** Sanitized public preview by 6-character share code (no keys, clues, answers, or coordinates). */
+  findByShareCode(code: string): Promise<HuntPreviewDto> {
+    return apiRequest<HuntPreviewDto>(`/hunts/by-code/${encodeURIComponent(code)}`);
   },
 
   update(huntId: string, patch: UpdateHuntInput): Promise<HuntDto> {

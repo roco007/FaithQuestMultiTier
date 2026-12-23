@@ -77,7 +77,10 @@ export class HuntsController {
 
   @Get('by-code/:code')
   @OptionalAuth()
-  @ApiOperation({ summary: 'Preview a published hunt by its 6-character share code (public)' })
+  @ApiOperation({
+    summary:
+      'Sanitized public preview of a published hunt by its 6-character share code (no keys, clues, answers, or coordinates)',
+  })
   findByShareCode(@Param('code') code: string) {
     return this.hunts.findByShareCode(code);
   }

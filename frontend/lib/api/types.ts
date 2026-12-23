@@ -217,6 +217,7 @@ export interface HuntPreviewDto {
   shareCode: string;
   status: string;
   stopCount: number;
+  endAnnouncement?: string;
 }
 
 /** Per-player round state — matches the frontend `HuntProgress` contract. */
