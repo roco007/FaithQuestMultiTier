@@ -40,4 +40,4 @@ EXPOSE 3001
 # Apply pending migrations, then start the API. The seed is intentionally NOT
 # run here: it upserts the starter catalogue and is run once by an operator
 # (`npm run prisma:seed` / `prisma db seed`) after the first deploy.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/main.js"]

@@ -83,7 +83,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const port = config.get<number>('port') ?? 3001;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 
   const logger = new Logger('Bootstrap');
   logger.log(`FaithQuest API listening on http://localhost:${port}/${API_PREFIX}`);
