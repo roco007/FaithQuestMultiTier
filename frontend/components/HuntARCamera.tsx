@@ -922,6 +922,7 @@ export function HuntARCamera({
                 targetLandmarkName: stopCharacter.name,
                 qrExpectedValue: stopCharacter.qrExpectedValue,
                 hintPhrase: stopCharacter.hint || 'Scan the code placed at this location.',
+                funFact: '',
               }}
               onSolved={(value) => void handleQrSolved(value)}
               submitted={false}
