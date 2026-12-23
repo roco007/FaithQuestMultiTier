@@ -37,8 +37,11 @@ export async function generateMetadata({
   const { code } = await params;
   const { preview } = await loadInvitePreview(code);
 
+  const brandLabel = preview?.brandName?.trim() || (preview?.hidePlatformWatermark ? '' : 'FaithQuest');
   const title = preview
-    ? `Join "${preview.title}" — FaithQuest`
+    ? brandLabel
+      ? `Join "${preview.title}" — ${brandLabel}`
+      : `Join "${preview.title}"`
     : 'You’re invited to a FaithQuest Hunt';
   const description = preview
     ? `${formatStops(preview.stopCount)} · Hosted by ${preview.creatorName}. Tap to join — no app download required.`
@@ -50,7 +53,7 @@ export async function generateMetadata({
     description,
     openGraph: {
       type: 'website',
-      siteName: 'FaithQuest',
+      siteName: brandLabel || preview?.title || 'Hunt Invite',
       title,
       description,
       url: `/g/${encodeURIComponent(code)}`,
@@ -86,5 +89,15 @@ export default async function ShortLinkPage({
     ? `${formatStops(preview.stopCount)} · Hosted by ${preview.creatorName}. Taking you into the hunt…`
     : 'Taking you to the hunt invite…';
 
-  return <ShortLinkRedirect target={target} title={title} subtitle={subtitle} />;
+  return (
+    <ShortLinkRedirect
+      target={target}
+      title={title}
+      subtitle={subtitle}
+      brandName={preview?.brandName ?? null}
+      logoUrl={preview?.logoUrl ?? null}
+      primaryColor={preview?.primaryColor ?? null}
+      hidePlatformWatermark={Boolean(preview?.hidePlatformWatermark)}
+    />
+  );
 }

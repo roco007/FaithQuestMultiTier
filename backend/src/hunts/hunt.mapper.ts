@@ -38,6 +38,10 @@ export interface HuntDto {
   updatedAt: string;
   endAnnouncement: string;
   endCharacterAssetId?: string | null;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
   characters: HuntCharacterDto[];
   route?: string[];
   /** Server-only extras: the join code and lifecycle status. */
@@ -60,6 +64,10 @@ export interface HuntPreviewDto {
   status: string;
   stopCount: number;
   endAnnouncement: string;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
 }
 
 export function toHuntPreviewDto(hunt: HuntWithStops): HuntPreviewDto {
@@ -72,6 +80,10 @@ export function toHuntPreviewDto(hunt: HuntWithStops): HuntPreviewDto {
     status: hunt.status,
     stopCount: hunt.nodes.length,
     endAnnouncement: hunt.endAnnouncement,
+    brandName: hunt.brandName ?? null,
+    logoUrl: hunt.logoUrl ?? null,
+    primaryColor: hunt.primaryColor ?? null,
+    hidePlatformWatermark: Boolean(hunt.hidePlatformWatermark),
   };
 }
 
@@ -124,6 +136,10 @@ export function toHuntDto(hunt: HuntWithStops): HuntDto {
     updatedAt: hunt.updatedAt.toISOString(),
     endAnnouncement: hunt.endAnnouncement,
     endCharacterAssetId: hunt.endCharacterAssetId,
+    brandName: hunt.brandName ?? null,
+    logoUrl: hunt.logoUrl ?? null,
+    primaryColor: hunt.primaryColor ?? null,
+    hidePlatformWatermark: Boolean(hunt.hidePlatformWatermark),
     characters: nodes.map((node) => toHuntCharacterDto(node)),
     ...(route && route.length > 0 ? { route } : {}),
     shareCode: hunt.shareCode,

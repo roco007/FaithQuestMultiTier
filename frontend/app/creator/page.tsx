@@ -16,6 +16,8 @@ import { buildGameJoinUrl, buildGameShareMessage, currentOrigin, getShareSubject
 import { ShareLink } from '../../components/ShareLink';
 import { HuntPlayersPanel } from '../../components/HuntPlayersPanel';
 import { downloadHuntGame, parseHuntGameJson, buildHuntOrder, type ImportedHunt } from '../../services/huntFile';
+import { STARTER_HUNT_TEMPLATES, loadStarterTemplate } from '../../services/huntTemplates';
+import { normalizeHexColor, safeLogoUrl } from '../../utils/branding';
 import { triggerHaptic } from '../../utils/sound';
 
 /** Character-type emoji, for the location list. */
@@ -35,7 +37,9 @@ const GLYPHS: Record<HuntCharacter['characterType'], string> = {
  */
 function shareSummary(game: HuntGame): string {
   const places = game.characters.length;
-  return `Join hunt ${game.id} on FaithQuest — ${places} location${places === 1 ? '' : 's'}, your own shuffled route.`;
+  const brand = game.brandName?.trim() || (game.hidePlatformWatermark ? '' : 'FaithQuest');
+  const onBrand = brand ? ` on ${brand}` : '';
+  return `Join hunt ${game.id}${onBrand} — ${places} location${places === 1 ? '' : 's'}, your own shuffled route.`;
 }
 
 /** Game-creator editor: metadata + an ordered list of locations, each carrying
@@ -67,6 +71,12 @@ function CreatorEditor() {
    * Game Details, required before publishing (see `normaliseGame`).
    */
   const [endCharacterAssetId, setEndCharacterAssetId] = useState<string | null>(null);
+  /** White-label branding fields (optional). */
+  const [brandName, setBrandName] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('');
+  const [hidePlatformWatermark, setHidePlatformWatermark] = useState(false);
+  const [loadingTemplateId, setLoadingTemplateId] = useState<string | null>(null);
   /** Camera roster for the end-of-hunt character picker (deployment-owned). */
   const [endCharacterAssets, setEndCharacterAssets] = useState<CharacterAsset[]>([]);
   const [characters, setCharacters] = useState<HuntCharacter[]>([]);
@@ -89,6 +99,10 @@ function CreatorEditor() {
     setCreatorName(existing.creatorName);
     setEndAnnouncement(existing.endAnnouncement);
     setEndCharacterAssetId(existing.endCharacterAssetId ?? null);
+    setBrandName(existing.brandName ?? '');
+    setLogoUrl(existing.logoUrl ?? '');
+    setPrimaryColor(existing.primaryColor ?? '');
+    setHidePlatformWatermark(Boolean(existing.hidePlatformWatermark));
     setCharacters([...existing.characters]);
   }, [existing]);
 
@@ -174,6 +188,10 @@ function CreatorEditor() {
       setCreatorName(imported.creatorName);
       setEndAnnouncement(imported.endAnnouncement);
       setEndCharacterAssetId(imported.endCharacterAssetId ?? null);
+      setBrandName(imported.brandName ?? '');
+      setLogoUrl(imported.logoUrl ?? '');
+      setPrimaryColor(imported.primaryColor ?? '');
+      setHidePlatformWatermark(Boolean(imported.hidePlatformWatermark));
       setCharacters(imported.characters);
       setImportedGame(imported);
       setError(null);
@@ -188,6 +206,36 @@ function CreatorEditor() {
       setNotice(null);
       setError(err instanceof Error ? err.message : 'Could not read that file.');
       triggerHaptic('error');
+    }
+  };
+
+  const handleLoadTemplate = async (templateId: string, label: string) => {
+    if (loadingTemplateId) return;
+    setLoadingTemplateId(templateId);
+    try {
+      const tpl = await loadStarterTemplate(templateId);
+      setTitle(tpl.title);
+      setDescription(tpl.description);
+      setCreatorName(tpl.creatorName);
+      setEndAnnouncement(tpl.endAnnouncement);
+      setEndCharacterAssetId(tpl.endCharacterAssetId ?? null);
+      setBrandName(tpl.brandName ?? '');
+      setLogoUrl(tpl.logoUrl ?? '');
+      setPrimaryColor(tpl.primaryColor ?? '');
+      setHidePlatformWatermark(Boolean(tpl.hidePlatformWatermark));
+      setCharacters(tpl.characters);
+      setImportedGame(null);
+      setError(null);
+      setNotice(
+        `Loaded "${label}" starter template — ${tpl.characters.length} stops. Update map pins, branding, and clues to match your venue, then publish.`
+      );
+      triggerHaptic('success');
+    } catch (err) {
+      setNotice(null);
+      setError(err instanceof Error ? err.message : 'Could not load that template.');
+      triggerHaptic('error');
+    } finally {
+      setLoadingTemplateId(null);
     }
   };
 
@@ -209,6 +257,14 @@ function CreatorEditor() {
       setError('Choose the end-of-hunt character: the character shown with the announcement.');
       return;
     }
+    if (logoUrl.trim() && !safeLogoUrl(logoUrl)) {
+      setError('Logo URL must start with https://, http://, or /');
+      return;
+    }
+    if (primaryColor.trim() && !normalizeHexColor(primaryColor)) {
+      setError('Brand accent colour must be a 6-digit hex code like #0ea5e9.');
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -225,6 +281,10 @@ function CreatorEditor() {
         creatorName,
         endAnnouncement,
         endCharacterAssetId,
+        brandName: brandName.trim() || null,
+        logoUrl: safeLogoUrl(logoUrl),
+        primaryColor: normalizeHexColor(primaryColor),
+        hidePlatformWatermark,
         characters,
       };
       triggerHaptic('success');
@@ -346,6 +406,66 @@ function CreatorEditor() {
       {error && <div className="banner bannerWarn">{error}</div>}
       {notice && <div className="banner bannerInfo">{notice}</div>}
 
+      {!existing && (
+        <div className="card formCard" style={{ marginBottom: 16 }}>
+          <div className="sectionHeader" style={{ margin: '0 0 8px' }}>
+            <h2 className="sectionLabel" style={{ marginBottom: 0 }}>
+              Starter Templates
+            </h2>
+            <span className="fieldHelp" style={{ margin: 0 }}>
+              One-click presets for any vertical
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              gap: 10,
+            }}
+          >
+            {STARTER_HUNT_TEMPLATES.map((tpl) => {
+              const busy = loadingTemplateId === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="card"
+                  disabled={loadingTemplateId !== null}
+                  onClick={() => handleLoadTemplate(tpl.id, tpl.label)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '12px 14px',
+                    borderColor: `${tpl.accentColor}66`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    cursor: busy ? 'wait' : 'pointer',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      color: tpl.accentColor,
+                    }}
+                  >
+                    {tpl.vertical}
+                  </span>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
+                    {busy ? 'Loading…' : tpl.label}
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                    {tpl.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="card formCard">
         <div className="sectionHeader" style={{ margin: '0 0 6px' }}>
           <h2 className="sectionLabel" style={{ marginBottom: 0 }}>
@@ -448,6 +568,99 @@ function CreatorEditor() {
             Shown together with the announcement when a team clears the treasure location —
             the hunt needs both a message and a character to celebrate with.
           </p>
+        </div>
+      </div>
+
+      <div className="card formCard" style={{ marginTop: 16 }}>
+        <div className="sectionHeader" style={{ margin: '0 0 6px' }}>
+          <h2 className="sectionLabel" style={{ marginBottom: 0 }}>
+            Branding (White-Label)
+          </h2>
+          <span className="fieldHelp" style={{ margin: 0 }}>
+            Optional — themes /g/[code] invite cards and play screen
+          </span>
+        </div>
+        <div className="formRow">
+          <div className="field">
+            <label className="fieldLabel" htmlFor="brand-name">
+              Organisation / Brand Name
+            </label>
+            <input
+              id="brand-name"
+              className="input"
+              maxLength={80}
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              placeholder="City Heritage Board"
+            />
+          </div>
+          <div className="field">
+            <label className="fieldLabel" htmlFor="brand-logo">
+              Logo URL
+            </label>
+            <input
+              id="brand-logo"
+              className="input"
+              value={logoUrl}
+              onChange={(e) => setLogoUrl(e.target.value)}
+              placeholder="https://example.org/logo.png"
+            />
+          </div>
+        </div>
+        <div className="formRow">
+          <div className="field">
+            <label className="fieldLabel" htmlFor="brand-color">
+              Primary Accent Colour
+            </label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input
+                type="color"
+                aria-label="Pick brand accent colour"
+                value={normalizeHexColor(primaryColor) ?? '#38bdf8'}
+                onChange={(e) => setPrimaryColor(e.target.value)}
+                style={{
+                  width: 44,
+                  height: 38,
+                  padding: 2,
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-2)',
+                  cursor: 'pointer',
+                }}
+              />
+              <input
+                id="brand-color"
+                className="input mono"
+                value={primaryColor}
+                onChange={(e) => setPrimaryColor(e.target.value)}
+                placeholder="#38bdf8"
+              />
+              {primaryColor && (
+                <button
+                  type="button"
+                  className="btnGhost"
+                  onClick={() => setPrimaryColor('')}
+                  title="Reset to default colour"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="field" style={{ display: 'flex', alignItems: 'flex-end', paddingBottom: 8 }}>
+            <label
+              htmlFor="brand-hide-watermark"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}
+            >
+              <input
+                id="brand-hide-watermark"
+                type="checkbox"
+                checked={hidePlatformWatermark}
+                onChange={(e) => setHidePlatformWatermark(e.target.checked)}
+              />
+              Hide FaithQuest watermark on invite &amp; play screens
+            </label>
+          </div>
         </div>
       </div>
 

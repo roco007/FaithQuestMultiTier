@@ -1,0 +1,134 @@
+{
+  "format": "faithquest-hunt",
+  "version": 1,
+  "exportedAt": "2026-12-23T09:00:00.000Z",
+  "order": {
+    "start": "START",
+    "stops": [
+      { "position": 1, "name": "Main Quad Gate", "isEnd": false },
+      { "position": 2, "name": "Central Library Steps", "isEnd": false },
+      { "position": 3, "name": "Student Union Commons", "isEnd": false },
+      { "position": 4, "name": "Observatory Lawn", "isEnd": true }
+    ],
+    "summary": "START -> Main Quad Gate -> Central Library Steps -> Student Union Commons -> Observatory Lawn (the game must end here)"
+  },
+  "game": {
+    "title": "Campus Orientation Quest",
+    "description": "Help incoming students discover key campus buildings, study spaces, and support offices in a lively first-week scavenger hunt.",
+    "creatorName": "Student Life Office",
+    "createdAt": "2026-12-23T09:00:00.000Z",
+    "updatedAt": "2026-12-23T09:00:00.000Z",
+    "endAnnouncement": "Welcome to campus! Stop by the Student Life booth on the Observatory Lawn to grab your starter pack.",
+    "endCharacterAssetId": "found-hidden-treasure",
+    "brandName": "Northbridge University",
+    "logoUrl": null,
+    "primaryColor": "#0d9488",
+    "hidePlatformWatermark": true,
+    "characters": [
+      {
+        "id": "tpl_camp_01",
+        "order": 1,
+        "name": "Main Quad Gate",
+        "subtitle": "Founders Entrance",
+        "latitude": 37.8719,
+        "longitude": -122.2585,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "guardian",
+        "sponsorBannerId": null,
+        "hint": "Start beneath the iron archway opening onto the central tree-lined footpath.",
+        "key": "QUAD01",
+        "questions": [
+          {
+            "id": "q_camp_01",
+            "type": "mcq",
+            "prompt": "Where should new students head first if they need help with ID cards or class schedules?",
+            "options": [
+              { "id": "a", "text": "Student Services / Orientation Desk", "isCorrect": true },
+              { "id": "b", "text": "The rooftop weather vane", "isCorrect": false },
+              { "id": "c", "text": "The stadium lighting tower", "isCorrect": false },
+              { "id": "d", "text": "The off-campus bus depot", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_camp_02",
+        "order": 2,
+        "name": "Central Library Steps",
+        "subtitle": "Reading Hall Terrace",
+        "latitude": 37.8722,
+        "longitude": -122.2595,
+        "altitudeMeters": 0,
+        "radiusMeters": 25,
+        "characterType": "monk",
+        "sponsorBannerId": null,
+        "hint": "Walk to the wide stone staircase leading into the quiet study halls and research desk.",
+        "key": "BOOK02",
+        "questions": [
+          {
+            "id": "q_camp_02",
+            "type": "text",
+            "prompt": "Name the specialist staff member you can ask for help finding journals and citations:",
+            "answers": ["librarian", "research librarian", "reference librarian"]
+          }
+        ]
+      },
+      {
+        "id": "tpl_camp_03",
+        "order": 3,
+        "name": "Student Union Commons",
+        "subtitle": "Clubs & Dining Hub",
+        "latitude": 37.8692,
+        "longitude": -122.2596,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "flame",
+        "sponsorBannerId": null,
+        "hint": "Follow the bulletin boards and café patio toward the hub of student societies and events.",
+        "key": "CLUB03",
+        "questions": [
+          {
+            "id": "q_camp_03",
+            "type": "mcq",
+            "prompt": "What is the fastest way to meet peers with shared hobbies during your first month?",
+            "options": [
+              { "id": "a", "text": "Joining a club or society at the Student Union", "isCorrect": true },
+              { "id": "b", "text": "Leaving every group chat unread", "isCorrect": false },
+              { "id": "c", "text": "Studying strictly in the basement stairwell", "isCorrect": false },
+              { "id": "d", "text": "Skipping orientation week completely", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_camp_04",
+        "order": 4,
+        "name": "Observatory Lawn",
+        "subtitle": "Welcome Fair Finale",
+        "latitude": 37.8732,
+        "longitude": -122.2572,
+        "altitudeMeters": 0,
+        "radiusMeters": 35,
+        "characterType": "oracle",
+        "sponsorBannerId": null,
+        "hint": "Head uphill to the grassy overlook with wide campus views where the welcome fair wraps up.",
+        "key": "STAR04",
+        "isTreasure": true,
+        "questions": [
+          {
+            "id": "q_camp_04",
+            "type": "mcq",
+            "prompt": "Which resource keeps campus life balanced during midterms?",
+            "options": [
+              { "id": "a", "text": "Peer tutoring, wellness centre, and study groups", "isCorrect": true },
+              { "id": "b", "text": "Pulling four all-nighters in a row", "isCorrect": false },
+              { "id": "c", "text": "Forgetting to eat or hydrate", "isCorrect": false },
+              { "id": "d", "text": "Turning off all calendar reminders", "isCorrect": false }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

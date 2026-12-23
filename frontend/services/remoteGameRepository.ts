@@ -181,6 +181,10 @@ function dtoToHuntGame(dto: HuntDto, localId: string, entry: SyncEntry | null): 
     updatedAt: dto.updatedAt,
     endAnnouncement: dto.endAnnouncement,
     endCharacterAssetId: dto.endCharacterAssetId ?? null,
+    brandName: dto.brandName ?? null,
+    logoUrl: dto.logoUrl ?? null,
+    primaryColor: dto.primaryColor ?? null,
+    hidePlatformWatermark: Boolean(dto.hidePlatformWatermark),
     characters,
     ...(dto.route && dto.route.length > 0
       ? { route: toLocalIds(dto.route, entry) }
@@ -224,6 +228,10 @@ function toCreateInput(game: HuntGame): CreateHuntInput {
     description: game.description,
     endAnnouncement: game.endAnnouncement,
     ...(game.endCharacterAssetId ? { endCharacterAssetId: game.endCharacterAssetId } : {}),
+    brandName: game.brandName?.trim() || null,
+    logoUrl: game.logoUrl?.trim() || null,
+    primaryColor: game.primaryColor?.trim().toLowerCase() || null,
+    hidePlatformWatermark: Boolean(game.hidePlatformWatermark),
     stops: toStopInputs(game),
     // A local route means the creator pressed Publish / Save (which always
     // deals one), so the server publishes too and deals ITS route for new teams.
@@ -237,6 +245,10 @@ function toUpdateInput(game: HuntGame): UpdateHuntInput {
     description: game.description,
     endAnnouncement: game.endAnnouncement,
     ...(game.endCharacterAssetId ? { endCharacterAssetId: game.endCharacterAssetId } : {}),
+    brandName: game.brandName?.trim() || null,
+    logoUrl: game.logoUrl?.trim() || null,
+    primaryColor: game.primaryColor?.trim().toLowerCase() || null,
+    hidePlatformWatermark: Boolean(game.hidePlatformWatermark),
     stops: toStopInputs(game),
   };
 }

@@ -208,8 +208,14 @@ model Hunt {
   status              HuntStatus @default(DRAFT)
   creatorId           String
   /// Author-facing extras the existing creator screen already collects.
-  endAnnouncement     String       @default("") @db.Text
-  endCharacterAssetId String?
+  endAnnouncement       String   @default("") @db.Text
+  endCharacterAssetId   String?
+  /// Optional white-label branding so hunts can be themed for tourism boards,
+  /// corporate offsites, campuses, and festivals.
+  brandName             String?  @db.VarChar(80)
+  logoUrl               String?  @db.Text
+  primaryColor          String?  @db.VarChar(16)
+  hidePlatformWatermark Boolean  @default(false)
   /// The dealt order of `HuntNode` ids for this publish (`dealPublishedRoute`).
   /// Kept on the hunt so "every publish deals a new order and it travels with
   /// the hunt" keeps working, and a re-publish never reshuffles a live round

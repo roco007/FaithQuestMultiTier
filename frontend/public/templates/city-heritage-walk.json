@@ -1,0 +1,134 @@
+{
+  "format": "faithquest-hunt",
+  "version": 1,
+  "exportedAt": "2026-12-23T09:00:00.000Z",
+  "order": {
+    "start": "START",
+    "stops": [
+      { "position": 1, "name": "Old Customs Arch", "isEnd": false },
+      { "position": 2, "name": "Clocktower Square", "isEnd": false },
+      { "position": 3, "name": "Merchants' Arcade", "isEnd": false },
+      { "position": 4, "name": "Harbour Promenade Pavilion", "isEnd": true }
+    ],
+    "summary": "START -> Old Customs Arch -> Clocktower Square -> Merchants' Arcade -> Harbour Promenade Pavilion (the game must end here)"
+  },
+  "game": {
+    "title": "City Heritage Walk",
+    "description": "A self-guided walking trail through historic arches, bustling squares, and waterfront landmarks. Ideal for tourism boards, museums, and weekend visitors.",
+    "creatorName": "City Heritage Board",
+    "createdAt": "2026-12-23T09:00:00.000Z",
+    "updatedAt": "2026-12-23T09:00:00.000Z",
+    "endAnnouncement": "Trail complete! Show this screen at the Harbour Visitor Desk to claim your heritage postcard.",
+    "endCharacterAssetId": "found-hidden-treasure",
+    "brandName": "City Heritage Board",
+    "logoUrl": null,
+    "primaryColor": "#d97706",
+    "hidePlatformWatermark": true,
+    "characters": [
+      {
+        "id": "tpl_city_01",
+        "order": 1,
+        "name": "Old Customs Arch",
+        "subtitle": "Historic Port Gateway",
+        "latitude": 18.9288,
+        "longitude": 72.8328,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "guardian",
+        "sponsorBannerId": null,
+        "hint": "Find the grand stone archway where cargo manifests were once stamped beneath the twin crest relief.",
+        "key": "ARCH01",
+        "questions": [
+          {
+            "id": "q_city_01",
+            "type": "mcq",
+            "prompt": "Which architectural feature helps stone arches distribute weight outward to the piers?",
+            "options": [
+              { "id": "a", "text": "The central keystone", "isCorrect": true },
+              { "id": "b", "text": "The rain gutter", "isCorrect": false },
+              { "id": "c", "text": "The floor tile", "isCorrect": false },
+              { "id": "d", "text": "The timber shutter", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_city_02",
+        "order": 2,
+        "name": "Clocktower Square",
+        "subtitle": "The Civic Sundial Plaza",
+        "latitude": 18.9301,
+        "longitude": 72.8312,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "oracle",
+        "sponsorBannerId": null,
+        "hint": "Look up from the paved plaza fountain to the tallest chime tower facing east.",
+        "key": "CHIME2",
+        "questions": [
+          {
+            "id": "q_city_02",
+            "type": "text",
+            "prompt": "What two-word civic tradition happens when a public clocktower marks the noon hour with bells?",
+            "answers": ["bell toll", "noon chime", "striking noon", "clock chime", "toll"]
+          }
+        ]
+      },
+      {
+        "id": "tpl_city_03",
+        "order": 3,
+        "name": "Merchants' Arcade",
+        "subtitle": "Covered Veranda Row",
+        "latitude": 18.9315,
+        "longitude": 72.8325,
+        "altitudeMeters": 0,
+        "radiusMeters": 25,
+        "characterType": "monk",
+        "sponsorBannerId": null,
+        "hint": "Walk beneath the shaded colonnade lined with bookbinders, spice jars, and cast-iron lamp brackets.",
+        "key": "GUILD3",
+        "questions": [
+          {
+            "id": "q_city_03",
+            "type": "mcq",
+            "prompt": "Why were covered arcades originally built along warm-climate trading streets?",
+            "options": [
+              { "id": "a", "text": "To shelter pedestrians from sun and monsoon rain", "isCorrect": true },
+              { "id": "b", "text": "To park horse-drawn carriages indoors", "isCorrect": false },
+              { "id": "c", "text": "To amplify street traffic noise", "isCorrect": false },
+              { "id": "d", "text": "To block airflow from the harbour", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_city_04",
+        "order": 4,
+        "name": "Harbour Promenade Pavilion",
+        "subtitle": "Waterfront Overlook",
+        "latitude": 18.9268,
+        "longitude": 72.8342,
+        "altitudeMeters": 0,
+        "radiusMeters": 35,
+        "characterType": "flame",
+        "sponsorBannerId": null,
+        "hint": "Follow the sea breeze south to the wooden-roofed lookout pavilion facing the moored ferries.",
+        "key": "PORT04",
+        "isTreasure": true,
+        "questions": [
+          {
+            "id": "q_city_04",
+            "type": "mcq",
+            "prompt": "Which compass direction does a lighthouse beam help vessels distinguish at night?",
+            "options": [
+              { "id": "a", "text": "Safe channel alignment and coastal hazards", "isCorrect": true },
+              { "id": "b", "text": "Current coffee shop opening hours", "isCorrect": false },
+              { "id": "c", "text": "Underground subway schedules", "isCorrect": false },
+              { "id": "d", "text": "Local library return dates", "isCorrect": false }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

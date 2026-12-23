@@ -80,6 +80,10 @@ export async function fetchHuntPreview(shareCode: string): Promise<HuntPreviewDt
       ...(typeof data.endAnnouncement === 'string'
         ? { endAnnouncement: data.endAnnouncement }
         : {}),
+      brandName: typeof data.brandName === 'string' ? data.brandName : null,
+      logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl : null,
+      primaryColor: typeof data.primaryColor === 'string' ? data.primaryColor : null,
+      hidePlatformWatermark: Boolean(data.hidePlatformWatermark),
     };
   } catch {
     return null;

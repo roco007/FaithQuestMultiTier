@@ -178,6 +178,12 @@ function normaliseGame(
     updatedAt: now,
     endAnnouncement: draft.endAnnouncement.trim(),
     endCharacterAssetId,
+    ...(draft.brandName?.trim() ? { brandName: draft.brandName.trim() } : { brandName: null }),
+    ...(draft.logoUrl?.trim() ? { logoUrl: draft.logoUrl.trim() } : { logoUrl: null }),
+    ...(draft.primaryColor?.trim()
+      ? { primaryColor: draft.primaryColor.trim().toLowerCase() }
+      : { primaryColor: null }),
+    hidePlatformWatermark: Boolean(draft.hidePlatformWatermark),
     characters,
     // Every press of Publish / Save Changes deals a new order and shares it: the
     // walkable locations shuffled with a tagged treasure held back for last, or

@@ -8,6 +8,11 @@ import { useHuntRadar } from '../hooks/useHuntRadar';
 import { useLocationPing } from '../hooks/useLocationPing';
 import { formatDistance } from '../utils/geo';
 import { characterMetAt } from '../utils/huntRoute';
+import {
+  brandStyleVars,
+  resolveBrandLabel,
+  safeLogoUrl,
+} from '../utils/branding';
 import { loadCharacterAssets } from '../services/characterAssets';
 import { Modal } from './Modal';
 import { HuntARCamera } from './HuntARCamera';
@@ -177,9 +182,49 @@ export function HuntPlay({ onExit }: HuntPlayProps) {
    */
   const firstStop = activeRoute[0] ?? null;
   const isFirstStop = Boolean(currentCharacter && firstStop?.id === currentCharacter.id);
+  const brandVars = brandStyleVars(activeGame.primaryColor);
+  const brandLogo = safeLogoUrl(activeGame.logoUrl);
+  const brandLabel = resolveBrandLabel({
+    brandName: activeGame.brandName,
+    hidePlatformWatermark: activeGame.hidePlatformWatermark,
+  });
 
   return (
-    <div className="page">
+    <div className="page" style={brandVars}>
+      {(brandLogo || activeGame.brandName?.trim()) && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 12,
+          }}
+        >
+          {brandLogo && (
+            <img
+              src={brandLogo}
+              alt={brandLabel ? `${brandLabel} logo` : 'Brand logo'}
+              style={{
+                width: 30,
+                height: 30,
+                objectFit: 'contain',
+                borderRadius: 8,
+              }}
+            />
+          )}
+          {brandLabel && (
+            <span
+              className="sectionLabel"
+              style={{
+                marginBottom: 0,
+                color: brandVars ? 'var(--brand-primary)' : undefined,
+              }}
+            >
+              {brandLabel}
+            </span>
+          )}
+        </div>
+      )}
       <div className="playHeader">
         <button type="button" className="btnGhost" onClick={onExit}>
           <ArrowLeft size={15} />

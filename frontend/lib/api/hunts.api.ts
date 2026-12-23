@@ -45,6 +45,10 @@ export interface CreateHuntInput {
   stops?: HuntStopInput[];
   endAnnouncement?: string;
   endCharacterAssetId?: string;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
   /** Publish immediately instead of leaving the hunt a DRAFT. */
   publish?: boolean;
 }
@@ -55,6 +59,10 @@ export interface UpdateHuntInput {
   description?: string;
   endAnnouncement?: string;
   endCharacterAssetId?: string;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
   stops?: HuntStopInput[];
 }
 

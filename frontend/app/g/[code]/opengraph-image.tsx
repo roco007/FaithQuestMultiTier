@@ -4,9 +4,14 @@ import {
   fetchHuntPreview,
   resolveShortLink,
 } from '@/lib/api/links.api';
+import {
+  contrastInkFor,
+  hexAlpha,
+  normalizeHexColor,
+} from '@/utils/branding';
 
 export const dynamic = 'force-dynamic';
-export const alt = 'FaithQuest Hunt Invite';
+export const alt = 'Hunt Invite';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -24,6 +29,16 @@ export default async function OpenGraphImage({
   const target = await resolveShortLink(code);
   const shareCode = extractJoinShareCode(target);
   const preview = shareCode ? await fetchHuntPreview(shareCode) : null;
+
+  const accent = normalizeHexColor(preview?.primaryColor) ?? '#38bdf8';
+  const ctaBackground = normalizeHexColor(preview?.primaryColor) ?? '#10b981';
+  const ctaInk = contrastInkFor(ctaBackground);
+  const customBrand = preview?.brandName?.trim();
+  const brandBadge = customBrand
+    ? `${truncate(customBrand, 28)} · Live Hunt`
+    : preview?.hidePlatformWatermark
+      ? 'Interactive Hunt'
+      : 'FaithQuest · Scavenger Hunt';
 
   const displayTitle = truncate(preview?.title ?? 'You’re Invited to a Hunt', 52);
   const stopLabel = preview
@@ -45,7 +60,7 @@ export default async function OpenGraphImage({
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '56px 64px',
-          background: 'linear-gradient(145deg, #0b1220 0%, #111f38 55%, #0e3b4e 100%)',
+          background: `linear-gradient(145deg, #0b1220 0%, #111f38 58%, ${hexAlpha(accent, 0.34)} 100%)`,
           color: '#f8fafc',
           fontFamily: 'sans-serif',
         }}
@@ -64,18 +79,18 @@ export default async function OpenGraphImage({
               display: 'flex',
               alignItems: 'center',
               gap: '12px',
-              background: 'rgba(56, 189, 248, 0.14)',
-              border: '1.5px solid rgba(56, 189, 248, 0.4)',
+              background: hexAlpha(accent, 0.16),
+              border: `1.5px solid ${hexAlpha(accent, 0.45)}`,
               borderRadius: '999px',
               padding: '10px 22px',
               fontSize: 22,
               fontWeight: 700,
               letterSpacing: '0.1em',
-              color: '#38bdf8',
+              color: accent,
               textTransform: 'uppercase',
             }}
           >
-            FaithQuest · Scavenger Hunt
+            {brandBadge}
           </div>
 
           <div
@@ -154,8 +169,8 @@ export default async function OpenGraphImage({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: '#10b981',
-              color: '#052e16',
+              background: ctaBackground,
+              color: ctaInk,
               borderRadius: '14px',
               padding: '16px 36px',
               fontSize: 30,

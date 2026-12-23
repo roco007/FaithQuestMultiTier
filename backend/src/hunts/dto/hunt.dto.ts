@@ -11,13 +11,27 @@ import {
   IsLongitude,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto.js';
+
+/** Matches a 6-digit CSS hex colour such as `#38bdf8`. */
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Allows `https://...`, `http://...`, or single-leading-slash relative paths (blocks `javascript:` and `//`). */
+const SAFE_LOGO_URL_RE = /^(?:https?:\/\/\S+|\/(?!\/)\S*)$/;
+
+const trimOrNull = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+};
 
 /** Roster archetypes — mirrors `HuntCharacterType` in `types/hunt.ts`. */
 export const HUNT_CHARACTER_TYPES = [
@@ -192,6 +206,43 @@ export class CreateHuntDto {
   @MaxLength(80)
   endCharacterAssetId?: string;
 
+  @ApiPropertyOptional({ description: 'Optional white-label organisation/brand name.' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(80)
+  brandName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional logo URL (https://, http://, or /path).' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(2048)
+  @Matches(SAFE_LOGO_URL_RE, {
+    message: 'logoUrl must start with https://, http://, or /',
+  })
+  logoUrl?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional brand accent colour (#RRGGBB).', example: '#0ea5e9' })
+  @IsOptional()
+  @Transform(({ value }) => {
+    const trimmed = trimOrNull({ value });
+    return typeof trimmed === 'string' ? trimmed.toLowerCase() : trimmed;
+  })
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @Matches(HEX_COLOR_RE, {
+    message: 'primaryColor must be a 6-digit hex colour like #0ea5e9',
+  })
+  primaryColor?: string | null;
+
+  @ApiPropertyOptional({ description: 'Hide FaithQuest branding/watermark on invite and play screens.' })
+  @IsOptional()
+  @IsBoolean()
+  hidePlatformWatermark?: boolean;
+
   @ApiPropertyOptional({ description: 'Publish immediately (otherwise the hunt is a DRAFT).' })
   @IsOptional()
   @IsBoolean()
@@ -224,6 +275,43 @@ export class UpdateHuntDto {
   @IsString()
   @MaxLength(80)
   endCharacterAssetId?: string;
+
+  @ApiPropertyOptional({ description: 'Optional white-label organisation/brand name.' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(80)
+  brandName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional logo URL (https://, http://, or /path).' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(2048)
+  @Matches(SAFE_LOGO_URL_RE, {
+    message: 'logoUrl must start with https://, http://, or /',
+  })
+  logoUrl?: string | null;
+
+  @ApiPropertyOptional({ description: 'Optional brand accent colour (#RRGGBB).', example: '#0ea5e9' })
+  @IsOptional()
+  @Transform(({ value }) => {
+    const trimmed = trimOrNull({ value });
+    return typeof trimmed === 'string' ? trimmed.toLowerCase() : trimmed;
+  })
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @Matches(HEX_COLOR_RE, {
+    message: 'primaryColor must be a 6-digit hex colour like #0ea5e9',
+  })
+  primaryColor?: string | null;
+
+  @ApiPropertyOptional({ description: 'Hide FaithQuest branding/watermark on invite and play screens.' })
+  @IsOptional()
+  @IsBoolean()
+  hidePlatformWatermark?: boolean;
 
   @ApiPropertyOptional({ type: [HuntStopDto], description: 'Replaces the whole stop list.' })
   @IsOptional()

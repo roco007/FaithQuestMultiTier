@@ -198,6 +198,10 @@ export interface HuntDto {
   updatedAt: string;
   endAnnouncement: string;
   endCharacterAssetId?: string | null;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
   characters: HuntCharacterDto[];
   /** This team's dealt stop order (present once the hunt was published). */
   route?: string[];
@@ -218,6 +222,10 @@ export interface HuntPreviewDto {
   status: string;
   stopCount: number;
   endAnnouncement?: string;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
 }
 
 /** Per-player round state — matches the frontend `HuntProgress` contract. */

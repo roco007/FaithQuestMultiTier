@@ -149,6 +149,14 @@ export interface HuntGame {
    * character.
    */
   endCharacterAssetId?: string | null;
+  /** Optional white-label organisation/brand name shown on invite & play screens. */
+  brandName?: string | null;
+  /** Optional brand logo URL (`https://`, `http://`, or relative `/path`). */
+  logoUrl?: string | null;
+  /** Optional brand accent colour (`#rrggbb`). */
+  primaryColor?: string | null;
+  /** Hide default FaithQuest watermark/label when a custom brand is presented. */
+  hidePlatformWatermark?: boolean;
   /** The hunt's locations sorted by `order` ascending. */
   characters: HuntCharacter[];
   /**
@@ -218,5 +226,9 @@ export interface HuntGameDraft {
   endAnnouncement: string;
   /** Character shown with the announcement — required when publishing. */
   endCharacterAssetId?: string | null;
+  brandName?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  hidePlatformWatermark?: boolean;
   characters: HuntCharacter[];
 }

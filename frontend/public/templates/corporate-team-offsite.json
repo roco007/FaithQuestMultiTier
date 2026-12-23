@@ -1,0 +1,134 @@
+{
+  "format": "faithquest-hunt",
+  "version": 1,
+  "exportedAt": "2026-12-23T09:00:00.000Z",
+  "order": {
+    "start": "START",
+    "stops": [
+      { "position": 1, "name": "Welcome Courtyard", "isEnd": false },
+      { "position": 2, "name": "Innovation Pavilion", "isEnd": false },
+      { "position": 3, "name": "Strategy Lawn", "isEnd": false },
+      { "position": 4, "name": "Summit Terrace", "isEnd": true }
+    ],
+    "summary": "START -> Welcome Courtyard -> Innovation Pavilion -> Strategy Lawn -> Summit Terrace (the game must end here)"
+  },
+  "game": {
+    "title": "Corporate Team Offsite",
+    "description": "An energizing team-building trail with icebreakers, problem-solving prompts, and a finale reveal. Customise pins to match your retreat venue or office campus.",
+    "creatorName": "People & Culture Team",
+    "createdAt": "2026-12-23T09:00:00.000Z",
+    "updatedAt": "2026-12-23T09:00:00.000Z",
+    "endAnnouncement": "Challenge unlocked! Meet back at the Summit Terrace for team awards, photos, and refreshments.",
+    "endCharacterAssetId": "found-hidden-treasure",
+    "brandName": "Acme Offsite",
+    "logoUrl": null,
+    "primaryColor": "#6366f1",
+    "hidePlatformWatermark": true,
+    "characters": [
+      {
+        "id": "tpl_corp_01",
+        "order": 1,
+        "name": "Welcome Courtyard",
+        "subtitle": "Kickoff Checkpoint",
+        "latitude": 37.7897,
+        "longitude": -122.4014,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "guardian",
+        "sponsorBannerId": null,
+        "hint": "Gather beside the main welcome signage where teams collect their name badges and morning coffee.",
+        "key": "TEAM01",
+        "questions": [
+          {
+            "id": "q_corp_01",
+            "type": "mcq",
+            "prompt": "Before splitting up, what gives a cross-functional team the fastest start on a new challenge?",
+            "options": [
+              { "id": "a", "text": "Aligning on the goal and rotating who leads", "isCorrect": true },
+              { "id": "b", "text": "Everyone walking in separate directions silently", "isCorrect": false },
+              { "id": "c", "text": "Skipping the clue and guessing randomly", "isCorrect": false },
+              { "id": "d", "text": "Waiting until the final 2 minutes to talk", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_corp_02",
+        "order": 2,
+        "name": "Innovation Pavilion",
+        "subtitle": "Maker Zone",
+        "latitude": 37.7906,
+        "longitude": -122.4002,
+        "altitudeMeters": 0,
+        "radiusMeters": 25,
+        "characterType": "flame",
+        "sponsorBannerId": null,
+        "hint": "Head toward the glass-walled studio space where whiteboards and prototype boards face the garden.",
+        "key": "IDEA02",
+        "questions": [
+          {
+            "id": "q_corp_02",
+            "type": "text",
+            "prompt": "Type the one-word product habit of building a small rough version early to learn fast:",
+            "answers": ["prototype", "prototyping", "mvp", "iterate", "iteration"]
+          }
+        ]
+      },
+      {
+        "id": "tpl_corp_03",
+        "order": 3,
+        "name": "Strategy Lawn",
+        "subtitle": "Collaboration Circle",
+        "latitude": 37.7889,
+        "longitude": -122.3998,
+        "altitudeMeters": 0,
+        "radiusMeters": 30,
+        "characterType": "oracle",
+        "sponsorBannerId": null,
+        "hint": "Find the shaded green lawn with semicircle benches where afternoon breakout groups debrief.",
+        "key": "SYNC03",
+        "questions": [
+          {
+            "id": "q_corp_03",
+            "type": "mcq",
+            "prompt": "Which retrospective question surfaces the highest-leverage improvement for next quarter?",
+            "options": [
+              { "id": "a", "text": "What slowed us down that we can remove right away?", "isCorrect": true },
+              { "id": "b", "text": "Whose fault was every minor typo?", "isCorrect": false },
+              { "id": "c", "text": "How can we add three more status meetings?", "isCorrect": false },
+              { "id": "d", "text": "What happened two years ago on Tuesday?", "isCorrect": false }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tpl_corp_04",
+        "order": 4,
+        "name": "Summit Terrace",
+        "subtitle": "Finale Lounge",
+        "latitude": 37.7912,
+        "longitude": -122.4021,
+        "altitudeMeters": 0,
+        "radiusMeters": 35,
+        "characterType": "angel",
+        "sponsorBannerId": null,
+        "hint": "Climb to the open-air terrace overlooking the skyline where the closing toast and scoreboard await.",
+        "key": "WIN004",
+        "isTreasure": true,
+        "questions": [
+          {
+            "id": "q_corp_04",
+            "type": "mcq",
+            "prompt": "What matters most when wrapping up a team offsite?",
+            "options": [
+              { "id": "a", "text": "Turning shared ideas into clear owners and next steps", "isCorrect": true },
+              { "id": "b", "text": "Archiving the slide deck unopened", "isCorrect": false },
+              { "id": "c", "text": "Keeping decisions secret from half the team", "isCorrect": false },
+              { "id": "d", "text": "Forgetting to celebrate wins together", "isCorrect": false }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

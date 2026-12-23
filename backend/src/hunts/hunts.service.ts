@@ -124,6 +124,10 @@ export class HuntsService {
           creatorId: userId,
           endAnnouncement: dto.endAnnouncement?.trim() ?? '',
           endCharacterAssetId: dto.endCharacterAssetId?.trim() || null,
+          brandName: dto.brandName?.trim() || null,
+          logoUrl: dto.logoUrl?.trim() || null,
+          primaryColor: dto.primaryColor?.trim().toLowerCase() || null,
+          hidePlatformWatermark: dto.hidePlatformWatermark ?? false,
           status: dto.publish ? 'PUBLISHED' : 'DRAFT',
           ...(dto.publish ? { publishedAt: new Date() } : {}),
           nodes: {
@@ -210,6 +214,18 @@ export class HuntsService {
             : {}),
           ...(dto.endCharacterAssetId !== undefined
             ? { endCharacterAssetId: dto.endCharacterAssetId.trim() || null }
+            : {}),
+          ...(dto.brandName !== undefined
+            ? { brandName: dto.brandName?.trim() || null }
+            : {}),
+          ...(dto.logoUrl !== undefined
+            ? { logoUrl: dto.logoUrl?.trim() || null }
+            : {}),
+          ...(dto.primaryColor !== undefined
+            ? { primaryColor: dto.primaryColor?.trim().toLowerCase() || null }
+            : {}),
+          ...(dto.hidePlatformWatermark !== undefined
+            ? { hidePlatformWatermark: dto.hidePlatformWatermark }
             : {}),
         },
         include: HUNT_INCLUDE,

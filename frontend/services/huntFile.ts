@@ -1,4 +1,5 @@
 import { resolveRoute } from '../utils/huntRoute';
+import { normalizeHexColor, safeLogoUrl } from '../utils/branding';
 import type {
   HuntCharacter,
   HuntCharacterType,
@@ -371,6 +372,10 @@ export function parseHuntGameJson(input: string): ImportedHunt {
     // reopening a file does not force the creator to pick it again before
     // publishing.
     endCharacterAssetId: text(payload.endCharacterAssetId).trim() || null,
+    brandName: text(payload.brandName).trim().slice(0, 80) || null,
+    logoUrl: safeLogoUrl(text(payload.logoUrl)),
+    primaryColor: normalizeHexColor(text(payload.primaryColor)),
+    hidePlatformWatermark: payload.hidePlatformWatermark === true,
     characters: payload.characters.map(normaliseImportedCharacter),
   };
 }

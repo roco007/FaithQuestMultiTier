@@ -1,36 +1,10 @@
 /* ==========================================================================
    FaithQuest — web app theme
-   Design tokens mirror the native app's palette (dark navy + sky/amber accents)
+   Design tokens live in ../styles/tokens.css so white-label hunts can override
+   CSS custom properties dynamically per invite/play screen.
    ========================================================================== */
 
-:root {
-  --bg: #090d16;
-  --surface: #0f172a;
-  --surface-2: #1e293b;
-  --surface-3: #334155;
-  --border: rgba(255, 255, 255, 0.12);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-
-  --sky: #38bdf8;
-  --sky-deep: #0284c7;
-  --amber: #f59e0b;
-  --amber-light: #fbbf24;
-  --green: #10b981;
-  --red: #ef4444;
-  --orange: #f97316;
-
-  --radius-sm: 10px;
-  --radius: 16px;
-  --radius-lg: 24px;
-
-  --shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
-
-  color-scheme: dark;
-}
+@import "../styles/tokens.css";
 
 * {
   box-sizing: border-box;
