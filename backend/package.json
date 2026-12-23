@@ -14,7 +14,7 @@
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,test,prisma}/**/*.ts\"",
     "test": "npm run test:unit && npm run test:e2e",
-    "test:unit": "tsx --test src/quests/services/xp.service.spec.ts src/quests/services/distance.service.spec.ts src/quests/services/badge-evaluator.service.spec.ts src/hunts/services/hunt-gate.service.spec.ts src/hunts/services/hunt-scoring.service.spec.ts src/common/observability/observability.spec.ts src/common/security/security.spec.ts",
+    "test:unit": "tsx --test src/quests/services/xp.service.spec.ts src/quests/services/distance.service.spec.ts src/quests/services/badge-evaluator.service.spec.ts src/hunts/services/hunt-gate.service.spec.ts src/hunts/services/hunt-scoring.service.spec.ts src/hunts/services/hunt-flow.spec.ts src/common/observability/observability.spec.ts src/common/security/security.spec.ts",
     "test:e2e": "npx tsc -p tsconfig.e2e.json && node --test dist-e2e/test/app.e2e-spec.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
