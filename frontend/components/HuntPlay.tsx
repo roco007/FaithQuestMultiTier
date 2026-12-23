@@ -90,16 +90,25 @@ export function HuntPlay({ onExit }: HuntPlayProps) {
    * round; leaving the camera without dismissing it leaves it pending.
    */
   const [meetingPending, setMeetingPending] = useState(
-    () => (activeProgress?.discoveredCharacterIds.length ?? 0) === 0
+    () =>
+      activeProgress?.status !== 'completed' &&
+      (activeProgress?.discoveredCharacterIds.length ?? 0) === 0
   );
   /** Auto-open the camera for the meeting exactly once, however the round starts. */
   const meetingAutoOpenedRef = useRef(false);
 
   useEffect(() => {
-    if (meetingAutoOpenedRef.current || !meetingPending || !currentCharacter) return;
+    if (
+      meetingAutoOpenedRef.current ||
+      !meetingPending ||
+      !currentCharacter ||
+      activeProgress?.status === 'completed'
+    ) {
+      return;
+    }
     meetingAutoOpenedRef.current = true;
     setArOpen(true);
-  }, [meetingPending, currentCharacter]);
+  }, [meetingPending, currentCharacter, activeProgress?.status]);
 
   /**
    * The name of the character on the congratulations screen: the one the creator

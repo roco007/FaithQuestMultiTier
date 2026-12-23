@@ -164,12 +164,21 @@ export class HuntsService {
     const updated = await this.prisma.$transaction(async (tx) => {
       if (stops) {
         // Replacing the stop list invalidates the dealt order (a route can only
-        // name stops that exist) and any progress pinned to it.
+        // name stops that exist) and any progress pinned to it — including
+        // completion flags, currentNode, and checkpoint events that pointed at
+        // the deleted HuntNode rows.
+        await tx.huntCheckpointEvent.deleteMany({ where: { huntId } });
         await tx.huntNode.deleteMany({ where: { huntId } });
         await tx.hunt.update({ where: { id: huntId }, data: { route: Prisma.JsonNull } });
         await tx.huntParticipant.updateMany({
           where: { huntId },
-          data: { route: Prisma.JsonNull, discoveredNodeIds: [] },
+          data: {
+            route: Prisma.JsonNull,
+            discoveredNodeIds: [],
+            currentNode: 0,
+            completed: false,
+            completedAt: null,
+          },
         });
         await tx.huntNode.createMany({
           data: stops.map((stop, index) => ({
@@ -402,37 +411,33 @@ export class HuntsService {
 
     const existing = await this.prisma.huntParticipant.findUnique({ where: identity });
     if (existing) {
-      // Already in — only a freshly supplied name and the heartbeat are written.
+      const existingRoute = Array.isArray(existing.route)
+        ? (existing.route as unknown[]).filter((id): id is string => typeof id === 'string')
+        : [];
+      // If a creator's stop edit cleared this participant's route to NULL,
+      // deal them a fresh route on re-join so they don't stay pinned to nothing.
+      const resolvedRoute =
+        existingRoute.length > 0
+          ? existingRoute
+          : await this.dealNextParticipantRoute(hunt.id, hunt.nodes);
+
+      // Already in — only a freshly supplied name, heartbeat, and missing route are written.
       await this.prisma.huntParticipant.update({
         where: { id: existing.id },
         data: {
           ...(dto.teamName?.trim() ? { teamName } : {}),
+          ...(existingRoute.length === 0 ? { route: resolvedRoute } : {}),
           lastSeenAt: new Date(),
         },
       });
-      const existingRoute = Array.isArray(existing.route)
-        ? (existing.route as unknown[]).filter((id): id is string => typeof id === 'string')
-        : undefined;
       return {
         ...toHuntDto(hunt),
-        ...(existingRoute ? { route: existingRoute } : {}),
+        route: resolvedRoute,
         ...(guestToken ? { guestToken } : {}),
       };
     }
 
-    // Query existing participants' routes to deal an unexplored variation
-    const existingParticipants = await this.prisma.huntParticipant.findMany({
-      where: { huntId: hunt.id },
-      select: { route: true },
-    });
-    const existingRoutes = existingParticipants
-      .map((p) => (Array.isArray(p.route) ? (p.route as string[]) : []))
-      .filter((r) => r.length > 0);
-
-    const route = this.routes.dealUniqueRoute(
-      hunt.nodes.map((node) => ({ id: node.id, isTreasure: node.isTreasure })),
-      existingRoutes,
-    );
+    const route = await this.dealNextParticipantRoute(hunt.id, hunt.nodes);
 
     try {
       await this.prisma.huntParticipant.create({
@@ -463,6 +468,25 @@ export class HuntsService {
       route,
       ...(guestToken ? { guestToken } : {}),
     };
+  }
+
+  /** Queries existing participants' routes and deals an unexplored variation. */
+  private async dealNextParticipantRoute(
+    huntId: string,
+    nodes: Array<{ id: string; isTreasure: boolean }>,
+  ): Promise<string[]> {
+    const existingParticipants = await this.prisma.huntParticipant.findMany({
+      where: { huntId },
+      select: { route: true },
+    });
+    const existingRoutes = existingParticipants
+      .map((p) => (Array.isArray(p.route) ? (p.route as string[]) : []))
+      .filter((r) => r.length > 0);
+
+    return this.routes.dealUniqueRoute(
+      nodes.map((node) => ({ id: node.id, isTreasure: node.isTreasure })),
+      existingRoutes,
+    );
   }
 
   /**
