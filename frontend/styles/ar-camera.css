@@ -1,0 +1,1358 @@
+/* --- Hunt AR camera (web port of app/hunt/ar.tsx) ------------------------ */
+
+.arCamera {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #04070d;
+  overflow: hidden;
+}
+
+.arCameraVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #04070d;
+}
+
+.arTopBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  pointer-events: none;
+}
+
+.arCloseBtn {
+  pointer-events: auto;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 6, 15, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #fff;
+  cursor: pointer;
+}
+
+.arCloseBtn:hover {
+  background: rgba(2, 6, 15, 0.9);
+}
+
+.arTargetChip {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(2, 6, 15, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--text);
+}
+
+.arTargetChipRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.arChipDot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.arTargetChipText {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arTargetChipMetaRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.arSensorChip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: rgba(2, 6, 15, 0.72);
+  border: 1px solid;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.arGuidance {
+  position: absolute;
+  top: 74px;
+  left: 16px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(2, 6, 15, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+.arGuidanceActive {
+  background: rgba(16, 185, 129, 0.92);
+  border-color: rgba(16, 185, 129, 0.9);
+  color: #06281d;
+}
+
+.arGuidanceIcon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* --- Off-screen direction arrow ------------------------------------------ */
+
+.arEdgeArrow {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: rgba(2, 6, 15, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: var(--sky);
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.arEdgeArrowLeft {
+  left: 12px;
+}
+
+.arEdgeArrowRight {
+  right: 12px;
+}
+
+/* --- Focus reticle + lock progress --------------------------------------- */
+
+.arReticleWrap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.arReticle {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(226, 232, 240, 0.4);
+  display: grid;
+  place-items: center;
+  color: rgba(226, 232, 240, 0.55);
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.arReticleActive {
+  border-color: rgba(16, 185, 129, 0.9);
+  color: var(--green);
+}
+
+.arReticleLocking {
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+
+.arCorner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--sky);
+}
+
+.arReticleActive .arCorner {
+  border-color: var(--green);
+}
+
+.arCornerTL {
+  top: 6px;
+  left: 6px;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 8px 0 0 0;
+}
+
+.arCornerTR {
+  top: 6px;
+  right: 6px;
+  border-left: none;
+  border-bottom: none;
+  border-radius: 0 8px 0 0;
+}
+
+.arCornerBL {
+  bottom: 6px;
+  left: 6px;
+  border-right: none;
+  border-top: none;
+  border-radius: 0 0 0 8px;
+}
+
+.arCornerBR {
+  bottom: 6px;
+  right: 6px;
+  border-left: none;
+  border-top: none;
+  border-radius: 0 0 8px 0;
+}
+
+.arLockTrack {
+  width: 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(2, 6, 15, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  overflow: hidden;
+}
+
+.arLockFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+  transition: width 0.08s linear;
+}
+
+/* --- Bottom HUD: docked hint + chips ------------------------------------- */
+
+.arBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.arHintBar {
+  background: rgba(2, 6, 15, 0.82);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+.arHintBarLabel {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--amber-light);
+  margin-bottom: 4px;
+}
+
+.arHintBarText {
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.arChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.arChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(2, 6, 15, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: var(--sky);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Pause / resume toggle for a video character riding in the chip row. The chip
+   row sits inside the non-interactive bottom HUD, so the button opts back in. */
+.arChipBtn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.arChipBtnPaused {
+  border-color: rgba(251, 191, 36, 0.6);
+  color: var(--amber);
+}
+
+.arChipAir {
+  border-color: rgba(196, 181, 253, 0.55);
+  color: #c4b5fd;
+}
+
+.arChipKey {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: var(--amber);
+}
+
+/* The key chip doubles as a copy button, so it stays tappable even though the
+   HUD layer around it is pointer-events: none. */
+.arChipKeyBtn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+/* --- Live location readout + manual range check --------------------------- */
+
+.locPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid var(--border-subtle);
+}
+
+.locHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+}
+
+.locHeadLabel {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+
+.locBadge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: var(--green);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.locCoords {
+  color: var(--sky);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  word-break: break-all;
+}
+
+.locMeta {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.locActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.locCheckBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--sky);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.locCheckBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.locVerdict {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.locVerdictOk {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+}
+
+.locVerdictFar {
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--amber-light);
+}
+
+.locVerdictError {
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+.locNote {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+/* --- Join pre-flight: device permission checklist ------------------------ */
+
+.permList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.permRow {
+  display: grid;
+  /* icon | copy | button — the button sits at the end of the row on desktop
+     and drops to its own full-width line on a phone (see the media query). */
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(30, 41, 59, 0.55);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+/* Narrow phones cannot fit icon + copy + buttons on one line without squeezing
+   the label until it wraps under its own status pill. */
+@media (max-width: 520px) {
+  .permRow {
+    grid-template-columns: auto 1fr;
+  }
+
+  .permRowActions {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  /* Side by side still, just sharing the full width instead of the copy's. */
+  .permRowActions .permBtn {
+    flex: 1;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+.permRowTodo {
+  border-color: rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.05);
+}
+
+.permRowOk {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.permRowIcon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--sky);
+}
+
+.permRowOk .permRowIcon {
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--green);
+}
+
+.permRowMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.permRowHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.permRowLabel {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.permRowBlurb {
+  margin: 4px 0 0;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.permRowOk .permRowBlurb {
+  color: var(--text-muted);
+}
+
+.permPill {
+  /* Pinned to the row's trailing edge rather than left to wrap under a long
+     label, so the badge sits in the same place on every row at any width. */
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.permPillOk {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.permPillPending {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+.permPillBad {
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+/* Holds the row's one or two actions. Kept as a group so a row can offer both
+   "Try again" and "How to allow" without either changing the grid it sits in. */
+.permRowActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.permBtn {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 9px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--sky);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+
+.permBtn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.permBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.permBtnDone {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+/* The button that opens the unblock steps. Amber rather than sky so it reads
+   as "do this instead" next to the primary flow, not as another request. */
+.permBtnHelp {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber-light);
+}
+
+/* Nested under its row so the eye keeps the pairing, and inset to line up with
+   the row's text column rather than floating loose. */
+.permHelpWrap {
+  margin-top: -4px;
+}
+
+.permHelp {
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.permHelpTitle {
+  margin: 0 0 6px;
+  color: var(--amber-light);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.permHelpList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.permHelpList li+li {
+  margin-top: 4px;
+}
+
+.permSpin {
+  animation: permSpin 0.9s linear infinite;
+}
+
+@keyframes permSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The escape hatch, kept deliberately quiet: it must not compete with
+   "Join the hunt", only reassure a player who cannot grant everything. */
+.preflightSkip {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.preflightSkipNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.preflightSkipBtn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.preflightSkipBtn:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.preflightSkipBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.locSpin {
+  animation: loc-spin 0.9s linear infinite;
+}
+
+@keyframes loc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Same readout, one slim row on the AR camera frame -------------------- */
+
+.arLocBar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(2, 6, 15, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+.arLocCoords {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sky);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.arLocMeta {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.arLocCheck {
+  flex-shrink: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--sky);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.arLocCheck:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.arLocVerdict {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 11px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.arLocVerdictOk {
+  background: rgba(16, 185, 129, 0.92);
+  color: #06281d;
+}
+
+.arLocVerdictFar {
+  background: rgba(2, 6, 15, 0.86);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: var(--amber-light);
+}
+
+.arLocVerdictError {
+  background: rgba(2, 6, 15, 0.86);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+/* --- Key entry + reveal controls docked on the camera frame --------------- */
+
+.arKeyPanel {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(2, 6, 15, 0.92);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+}
+
+.arKeyPanelLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--green);
+}
+
+.arKeyForm {
+  display: flex;
+  gap: 8px;
+}
+
+.arKeyInput {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--text);
+  /* 16px stops iOS Safari zooming the whole page when the field is focused. */
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.arKeyInput::placeholder {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: none;
+}
+
+.arKeyInput:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+
+.arKeySubmit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 12px;
+  background: var(--amber);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.arKeySubmit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.arKeyError {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.arKeyHelper {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* --- Reveal-question gate (docked between key entry and the reveal) ------ */
+
+.arQuizPanel {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(2, 6, 15, 0.92);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+}
+
+.arQuizForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arQuizPrompt {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.arQuizOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arQuizOption {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.arQuizOptionOn {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.16);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.arQuizInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--text);
+  /* 16px stops iOS Safari zooming the whole page when the field is focused. */
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.arQuizInput::placeholder {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.arQuizInput:focus {
+  outline: none;
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+}
+
+.arQuizSubmit {
+  width: 100%;
+  justify-content: center;
+  padding: 12px 16px;
+}
+
+.arRevealDock {
+  pointer-events: auto;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(2, 6, 15, 0.9);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.arRevealDock .arBubbleExtra {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.arRevealActions {
+  pointer-events: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.arRevealBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.arRevealReplay {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: var(--sky);
+}
+
+.arRevealContinue {
+  position: relative;
+  background: var(--green);
+  border: none;
+  color: #06281d;
+  font-weight: 900;
+}
+
+/* --- Opening meeting: "Begin Hunt" is held back, then called out -------- */
+
+/* Waiting: visibly inert, but not so faded that it disappears — it is the
+   thing the player is being asked to read, not to click yet. */
+.arRevealContinueWaiting {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: saturate(0.7);
+}
+
+.arCountdown {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(6, 40, 29, 0.22);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+/* Ready: the pop marks the exact unlock, then only the glow repeats.
+   Both are deliberately transform-free once the pop is over — the button has to
+   stop moving, because it sits under a player's thumb on a phone and a control
+   that never settles is a control whose tap is not guaranteed to land. The glow
+   animates `box-shadow`, which draws the eye without ever moving the hit area. */
+@keyframes arStartPop {
+  0% {
+    transform: scale(0.92);
+  }
+
+  45% {
+    transform: scale(1.07);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes arStartGlow {
+
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(16, 185, 129, 0.65),
+      0 0 18px 0 rgba(16, 185, 129, 0.4);
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 14px rgba(16, 185, 129, 0),
+      0 0 34px 8px rgba(16, 185, 129, 0.6);
+  }
+}
+
+@keyframes arStartBurst {
+  0% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes arChevronNudge {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(5px);
+  }
+}
+
+.arRevealContinueReady {
+  animation:
+    arStartPop 0.55s ease-out 1,
+    arStartGlow 1.9s ease-in-out 0.55s infinite;
+}
+
+.arRevealContinueReady::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid rgba(16, 185, 129, 0.9);
+  pointer-events: none;
+  animation: arStartBurst 0.9s ease-out 1;
+}
+
+.arRevealContinueReady svg {
+  animation: arChevronNudge 1.9s ease-in-out infinite;
+}
+
+/* The unlock is a visual flourish; it carries no information the countdown text
+   does not already state, so honour a reduced-motion preference outright. */
+@media (prefers-reduced-motion: reduce) {
+
+  .arRevealContinueReady,
+  .arRevealContinueReady svg {
+    animation: none;
+  }
+
+  .arRevealContinueReady::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* --- Camera failure gate -------------------------------------------------- */
+
+.arErrorCard {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 7;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 22px;
+  border-radius: var(--radius);
+  background: rgba(9, 13, 22, 0.94);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: var(--text);
+}
+
+.arErrorCard h3 {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--amber-light);
+}
+
+.arErrorCard p {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.arErrorHint {
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.arErrorActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+/* --- AR hint bubble over the model's head --------------------------------- */
+
+.arBubble {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  background: rgba(2, 6, 15, 0.9);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 16px;
+  padding: 11px 14px;
+  pointer-events: none;
+}
+
+.arBubbleHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.arBubbleDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+}
+
+.arBubbleSpeaker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.arBubbleText {
+  color: #f8fafc;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.arBubbleTail {
+  position: absolute;
+  bottom: -9px;
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 10px solid rgba(2, 6, 15, 0.9);
+}
+
+/* Reveal details inside the bubble: the key handed over + the next hint. */
+
+.arBubbleExtra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.arBubbleMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.arBubbleKeyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.arBubbleMetaLabel {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--amber-light);
+}
+
+.arBubbleMetaText {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+}
+
+/* --- Sponsor banner card (above the model) -------------------------------- */
+
+/* One card pinned above the character when the creator picked a sponsor
+   banner: the banner alone before the key is entered, the banner strip on top
+   of the hint/reveal dialogue once the key is accepted. */
+.arSponsorCard {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: rgba(2, 6, 15, 0.92);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+.arSponsorCardBanner {
+  display: block;
+  width: 100%;
+  max-height: 96px;
+  object-fit: cover;
+  object-position: center;
+  background: #0b1220;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.arSponsorCardBody {
+  padding: 11px 14px;
+}
+
+/* --- WebGL fallback notice ------------------------------------------------- */
+
+.arFallback {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 24px 180px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.arFallbackTitle {
+  color: var(--amber-light);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.arFallbackText {
+  color: rgba(226, 232, 240, 0.9);
+  font-size: 13px;
+  line-height: 19px;
+  background: rgba(9, 13, 22, 0.72);
+  border-radius: 14px;
+  padding: 12px 16px;
+}

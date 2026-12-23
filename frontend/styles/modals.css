@@ -1,0 +1,102 @@
+/* --- Modal / dialog ----------------------------------------------------- */
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: fade-in 0.15s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.modalPanel {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.modalTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.modalTitle {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.modalClose {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: background 0.15s, color 0.15s;
+}
+
+.modalClose:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.modalBody {
+  padding: 20px;
+}
+
+/* --- Deploy-time camera character roster ------------------------------- */
+
+.rosterNotice {
+  margin-bottom: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--amber-light);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* --- Sponsor banner picker (character editor) ------------------------------ */
+
+.sponsorBannerPreview {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
