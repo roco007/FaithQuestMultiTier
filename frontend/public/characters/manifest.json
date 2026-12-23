@@ -3,7 +3,7 @@
   "characters": [
     {
       "id": "video-test-transparent",
-      "name": "Transparent Video Test",
+      "name": "1 Sec long video",
       "description": "Test cutout video clip. Loops silently through the hunt camera.",
       "kind": "video",
       "src": "/characters/video_test_transparent.webm",
@@ -27,7 +27,7 @@
     },
     {
       "id": "char-2",
-      "name": "char-2",
+      "name": "laptop vid",
       "description": "char-2",
       "kind": "video",
       "src": "/characters/char2.webm",
@@ -39,7 +39,7 @@
     },
     {
       "id": "5second",
-      "name": "5second",
+      "name": "5 second countdown",
       "description": "5second",
       "kind": "video",
       "src": "/characters/5second.webm",
