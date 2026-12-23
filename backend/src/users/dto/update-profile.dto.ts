@@ -25,6 +25,6 @@ export class UpdateProfileDto {
   @Matches(/^[A-Za-z0-9_]+$/, {
     message: 'Username may only contain letters, numbers and underscores.',
   })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   username?: string;
 }

@@ -15,8 +15,10 @@
 //    like MySQL's `utf8mb4` index limit). Columns carrying authored prose are
 //    still annotated `@db.Text`, and short slug-like columns keep `@db.VarChar`.
 //  * Unlike MySQL's `utf8mb4_unicode_ci`, PostgreSQL string comparisons are
-//    case-sensitive by default. `email` is normalised to lowercase in
-//    `RegisterDto` and `LoginDto`; `username` stays exact-case.
+//    case-sensitive by default. Both `email` and `username` are normalised to
+//    lowercase in `RegisterDto` and `UpdateProfileDto` (and `email` in
+//    `LoginDto`) so uniqueness is consistently case-insensitive without
+//    requiring the `citext` extension.
 
 generator client {
   // `prisma-client` defaults to ESM, which is what the backend needs: NestJS 12
@@ -169,6 +171,8 @@ model QuestNode {
 
   @@index([type])
   @@index([category])
+  @@index([rewardBadgeId])
+  @@index([rewardItemId])
 }
 
 model QuestCompletion {
@@ -188,6 +192,7 @@ model QuestCompletion {
   /// The anti-duplication guarantee: XP can only ever be granted once per quest.
   @@unique([userId, questNodeId])
   @@index([userId, completedAt])
+  @@index([questNodeId])
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +257,7 @@ model HuntNode {
 
   @@unique([huntId, sequence])
   @@unique([huntId, questNodeId])
+  @@index([questNodeId])
 }
 
 model HuntParticipant {
@@ -376,6 +382,7 @@ model UserBadge {
   badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
 
   @@unique([userId, badgeId])
+  @@index([badgeId])
 }
 
 model InventoryItem {
@@ -404,6 +411,7 @@ model UserInventory {
   item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@unique([userId, itemId])
+  @@index([itemId])
 }
 
 // ---------------------------------------------------------------------------

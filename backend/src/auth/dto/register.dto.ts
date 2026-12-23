@@ -33,7 +33,7 @@ export class RegisterDto {
   @Matches(/^[A-Za-z0-9_]+$/, {
     message: 'Username may only contain letters, numbers and underscores.',
   })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   username!: string;
 
   @ApiProperty({ example: 'securePassword123', minLength: 8, maxLength: 72 })
