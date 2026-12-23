@@ -116,10 +116,26 @@ export class ShortLinksService {
  *     well-known ways a "path" gets read as off-origin by one browser or
  *     another.
  */
-function normaliseTarget(raw: string): string {
+/** Paths this app allows short links to target (prevents turning `/links` into a generic redirector). */
+const ALLOWED_PATH_PREFIXES = ['/games', '/g/', '/hunts/'] as const;
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
+
+export function normaliseTarget(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
     throw ApiException.badRequest('VALIDATION_ERROR', 'A short link needs a target URL.');
+  }
+  if (CONTROL_CHAR_RE.test(trimmed)) {
+    throw ApiException.badRequest(
+      'VALIDATION_ERROR',
+      'A short link target cannot contain control characters.',
+    );
+  }
+  if (trimmed.includes('\\')) {
+    throw ApiException.badRequest(
+      'VALIDATION_ERROR',
+      'That link does not point at a page this app can redirect to.',
+    );
   }
   if (trimmed.length > MAX_TARGET_LENGTH) {
     throw ApiException.badRequest(
@@ -144,12 +160,34 @@ function normaliseTarget(raw: string): string {
       'A short link can only point at an http(s) page.',
     );
   }
+  if (url.username || url.password) {
+    throw ApiException.badRequest(
+      'VALIDATION_ERROR',
+      'A short link target cannot include embedded credentials.',
+    );
+  }
 
   const relative = `${url.pathname}${url.search}${url.hash}`;
   if (!relative.startsWith('/') || relative.startsWith('//') || relative.includes('\\')) {
     throw ApiException.badRequest(
       'VALIDATION_ERROR',
       'That link does not point at a page this app can redirect to.',
+    );
+  }
+  if (Buffer.byteLength(relative, 'utf8') > MAX_TARGET_LENGTH) {
+    throw ApiException.badRequest(
+      'VALIDATION_ERROR',
+      `That link is too large to shorten (limit ${MAX_TARGET_LENGTH} bytes).`,
+    );
+  }
+  if (
+    !ALLOWED_PATH_PREFIXES.some(
+      (prefix) => url.pathname === prefix || url.pathname.startsWith(prefix),
+    )
+  ) {
+    throw ApiException.badRequest(
+      'VALIDATION_ERROR',
+      'Short links can only point to FaithQuest invite or hunt routes (/games, /g/*, /hunts/*).',
     );
   }
   return relative;

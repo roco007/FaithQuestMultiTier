@@ -1,3 +1,5 @@
+import { isValidCorsEntry, parseCorsOrigins } from '../common/security/cors.js';
+
 /**
  * Fail-fast environment validation.
  *
@@ -38,6 +40,17 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): void 
     throw new Error(
       'DIRECT_URL must be a PostgreSQL connection string (postgresql://… or postgres://…).',
     );
+  }
+
+  if (env.CORS_ORIGIN?.trim()) {
+    const entries = parseCorsOrigins(env.CORS_ORIGIN, []);
+    const invalid = entries.filter((entry) => !isValidCorsEntry(entry));
+    if (invalid.length > 0) {
+      throw new Error(
+        `Invalid CORS_ORIGIN entr${invalid.length === 1 ? 'y' : 'ies'}: ${invalid.join(', ')}. ` +
+          'Use exact http(s) origins, wildcard subdomains (e.g. https://*.vercel.app), or "*".',
+      );
+    }
   }
 
   if (env.NODE_ENV === 'production') {

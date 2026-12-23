@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ShortLinksService } from './short-links.service.js';
 import { CreateShortLinkDto } from './dto/create-short-link.dto.js';
 import {
@@ -30,6 +31,7 @@ export class ShortLinksController {
 
   @Post()
   @OptionalAuth()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   // Documented at the method, not the class: minting may carry a token, but the
   // resolve route below is public and must not advertise one.
   @ApiBearerAuth()

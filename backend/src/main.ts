@@ -2,10 +2,12 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { validateEnvironment } from './config/validation.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { captureBackendException } from './common/observability/sentry.js';
+import { isOriginAllowed } from './common/security/cors.js';
 
 /** Every route lives under `/api/v1`; Swagger is served outside that prefix. */
 const API_PREFIX = 'api/v1';
@@ -25,6 +27,19 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
   const config = app.get(ConfigService);
+  const isProd = config.get<string>('nodeEnv') === 'production';
+
+  // Trust the first proxy hop (Render / Cloudflare) so rate limiting uses the real client IP.
+  const expressApp = app.getHttpAdapter().getInstance() as { set?: (k: string, v: unknown) => void };
+  expressApp.set?.('trust proxy', 1);
+
+  // Baseline security headers; keep Swagger UI usable in non-production.
+  app.use(
+    helmet({
+      contentSecurityPolicy: isProd ? undefined : false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
@@ -57,14 +72,10 @@ async function bootstrap(): Promise<void> {
       origin: string | undefined,
       callback: (err: Error | null, allowed?: boolean | string) => void,
     ) => {
-      // Same-origin / curl / mobile clients send no Origin — always allow.
+      // Same-origin / curl / Render health checks send no Origin — always allow.
       if (!origin) return callback(null, true);
-      // The wildcard case has to *reflect* the caller's origin rather than send
-      // "*" back: credentials mode is "include" (see below), and browsers reject a
-      // wildcard Access-Control-Allow-Origin in that mode. Echoing the exact
-      // origin is what makes an open policy actually work.
-      if (allowAnyOrigin) return callback(null, origin);
-      callback(null, origins.includes(origin));
+      if (isOriginAllowed(origin, origins)) return callback(null, origin);
+      callback(null, false);
     }) as never,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],

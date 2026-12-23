@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { HuntsService } from './hunts.service.js';
 import {
   CreateHuntDto,
@@ -59,6 +60,7 @@ export class HuntsController {
    */
   @Post('join')
   @OptionalAuth()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Join a published hunt by share code or id (idempotent, guests allowed)',
   })
@@ -166,6 +168,7 @@ export class HuntsController {
 
   @Post(':huntId/location')
   @OptionalAuth()
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Report your current position so the hunt creator can see it',
   })

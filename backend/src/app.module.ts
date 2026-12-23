@@ -1,5 +1,7 @@
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import configuration from './config/configuration.js';
 import { RequestLoggerMiddleware } from './common/observability/request-logger.middleware.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -31,6 +33,14 @@ import { ShortLinksModule } from './links/short-links.module.js';
       envFilePath: ['.env'],
       cache: true,
     }),
+    // Global default rate limit (120 req/min per IP); stricter limits live on auth, links, join & location routes.
+    ThrottlerModule.forRoot([
+      {
+        name: 'default',
+        ttl: 60_000,
+        limit: 120,
+      },
+    ]),
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -42,6 +52,12 @@ import { ShortLinksModule } from './links/short-links.module.js';
     LeaderboardModule,
     HealthModule,
     ShortLinksModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule implements NestModule {
