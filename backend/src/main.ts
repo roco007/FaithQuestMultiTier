@@ -2,6 +2,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { validateEnvironment } from './config/validation.js';
@@ -25,9 +26,18 @@ async function bootstrap(): Promise<void> {
     captureBackendException(err, { source: 'uncaughtException' });
   });
 
-  const app = await NestFactory.create(AppModule, { bufferLogs: false });
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: false,
+    bodyParser: false,
+  });
   const config = app.get(ConfigService);
   const isProd = config.get<string>('nodeEnv') === 'production';
+
+  // Scoped body limits: allow up to 8 MB only on base64 photo-proof uploads;
+  // keep every other route tightly bounded against oversized payload DoS.
+  app.use(`/${API_PREFIX}/hunts/:huntId/photo-proof`, express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '256kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '256kb' }));
 
   // Trust the first proxy hop (Render / Cloudflare) so rate limiting uses the real client IP.
   const expressApp = app.getHttpAdapter().getInstance() as { set?: (k: string, v: unknown) => void };

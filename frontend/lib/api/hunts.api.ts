@@ -2,10 +2,13 @@ import { apiRequest } from './client';
 import type {
   HuntDto,
   HuntJoinDto,
+  HuntLeaderboardDto,
   HuntPlayersDto,
   HuntPreviewDto,
   HuntProgressDto,
   Paginated,
+  PhotoSubmissionDto,
+  UseHintResultDto,
 } from './types';
 
 /** One authored stop (`POST /hunts` rich shape — see backend `HuntStopDto`). */
@@ -19,6 +22,12 @@ export interface HuntStopInput {
   key?: string;
   questions?: Record<string, unknown>[];
   isTreasure?: boolean;
+  challengeType?: 'KEY_QUIZ' | 'QR_SCAN' | 'PHOTO_PROOF';
+  qrExpectedValue?: string | null;
+  points?: number;
+  hintPenaltyPoints?: number;
+  hintPenaltySeconds?: number;
+  photoPrompt?: string | null;
 
   /**
    * Place details for a creator-placed location — one that is not in the shared
@@ -77,6 +86,8 @@ export interface DiscoverStopInput {
   nodeId: string;
   /** The discovery key — required for keyed stops, validated server-side. */
   key?: string;
+  /** Scanned QR value when stop challengeType is QR_SCAN. */
+  qrValue?: string;
   answers?: HuntAnswerInput[];
 }
 
@@ -220,6 +231,58 @@ export const huntsApi = {
     return apiRequest<HuntPlayersDto>(
       `/hunts/${encodeURIComponent(huntId)}/players`,
       { query },
+    );
+  },
+
+  /** Unlocks a stop's optional hint, applying configured penalty once. */
+  useHint(
+    huntId: string,
+    input: { nodeId: string; guestToken?: string },
+  ): Promise<UseHintResultDto> {
+    return apiRequest<UseHintResultDto>(
+      `/hunts/${encodeURIComponent(huntId)}/hint`,
+      { method: 'POST', body: input },
+    );
+  },
+
+  /** Uploads a PHOTO_PROOF image (base64 data URL) to Supabase Storage. */
+  submitPhotoProof(
+    huntId: string,
+    input: { nodeId: string; dataUrl: string; note?: string; guestToken?: string },
+  ): Promise<PhotoSubmissionDto> {
+    return apiRequest<PhotoSubmissionDto>(
+      `/hunts/${encodeURIComponent(huntId)}/photo-proof`,
+      { method: 'POST', body: input, timeoutMs: 30_000 },
+    );
+  },
+
+  /** Host approval queue for PHOTO_PROOF submissions (author only). */
+  listPhotoProofs(
+    huntId: string,
+    status?: 'PENDING' | 'APPROVED' | 'REJECTED',
+  ): Promise<PhotoSubmissionDto[]> {
+    return apiRequest<PhotoSubmissionDto[]>(
+      `/hunts/${encodeURIComponent(huntId)}/photo-proofs`,
+      status ? { query: { status } } : {},
+    );
+  },
+
+  /** Approves or rejects a photo proof submission (author only). */
+  reviewPhotoProof(
+    huntId: string,
+    submissionId: string,
+    input: { decision: 'APPROVED' | 'REJECTED'; rejectionReason?: string },
+  ): Promise<PhotoSubmissionDto> {
+    return apiRequest<PhotoSubmissionDto>(
+      `/hunts/${encodeURIComponent(huntId)}/photo-proofs/${encodeURIComponent(submissionId)}`,
+      { method: 'PATCH', body: input },
+    );
+  },
+
+  /** Ranked team leaderboard (public to hunt participants/hosts, no GPS/keys). */
+  leaderboard(huntId: string): Promise<HuntLeaderboardDto> {
+    return apiRequest<HuntLeaderboardDto>(
+      `/hunts/${encodeURIComponent(huntId)}/leaderboard`,
     );
   },
 };

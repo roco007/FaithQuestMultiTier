@@ -162,6 +162,12 @@ export class DiscoverHuntStopDto {
   @MaxLength(64)
   key?: string;
 
+  @ApiPropertyOptional({ description: 'Scanned QR value when the stop challengeType is QR_SCAN.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  qrValue?: string;
+
   @ApiPropertyOptional({ type: [HuntAnswerDto] })
   @IsOptional()
   @IsArray()

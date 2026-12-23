@@ -28,7 +28,7 @@ export interface GateAnswer {
 export interface GateResult {
   ok: boolean;
   /** Which rule refused, for the error code/message. */
-  reason?: 'INVALID_KEY' | 'WRONG_ANSWER';
+  reason?: 'INVALID_KEY' | 'WRONG_ANSWER' | 'INVALID_QR_CODE';
   questionId?: string;
 }
 
@@ -47,15 +47,36 @@ export class HuntGateService {
     return a.length > 0 && a === b;
   }
 
+  /** True when a scanned QR value matches the stop's configured payload (case/trim-insensitive). */
+  qrMatches(presented: string | undefined, expected: string | null | undefined): boolean {
+    if (!expected) return true;
+    const a = (presented ?? '').trim().toLowerCase();
+    const b = expected.trim().toLowerCase();
+    return a.length > 0 && a === b;
+  }
+
   /**
    * Evaluates the whole gate for one stop: the key first (it is what unlocks the
-   * questions), then every question.
+   * questions), optional QR check for `QR_SCAN` stops, then every question.
    */
   evaluate(
-    stop: { key: string | null; questions: unknown },
+    stop: {
+      key: string | null;
+      questions: unknown;
+      challengeType?: string | null;
+      qrExpectedValue?: string | null;
+    },
     presentedKey: string | undefined,
     answers: GateAnswer[] | undefined,
+    qrValue?: string,
   ): GateResult {
+    if (!this.keyMatches(presentedKey, stop.key)) {
+      return { ok: false, reason: 'INVALID_KEY' };
+    }
+
+    if (stop.challengeType === 'QR_SCAN' && !this.qrMatches(qrValue, stop.qrExpectedValue)) {
+      return { ok: false, reason: 'INVALID_QR_CODE' };
+    }
     if (!this.keyMatches(presentedKey, stop.key)) {
       return { ok: false, reason: 'INVALID_KEY' };
     }

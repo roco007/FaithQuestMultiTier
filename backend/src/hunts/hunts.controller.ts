@@ -18,6 +18,11 @@ import {
   UpdateHuntDto,
 } from './dto/hunt.dto.js';
 import { DiscoverHuntStopDto, JoinHuntDto, ReportLocationDto } from './dto/join-hunt.dto.js';
+import {
+  ReviewPhotoSubmissionDto,
+  SubmitPhotoProofDto,
+  UseHintDto,
+} from './dto/competition.dto.js';
 import { CurrentUser, OptionalAuth, type RequestUser } from '../common/decorators/auth.decorators.js';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto.js';
 
@@ -189,5 +194,60 @@ export class HuntsController {
     @Body() dto: DiscoverHuntStopDto,
   ) {
     return this.hunts.discover(user, huntId, dto);
+  }
+
+  @Post(':huntId/hint')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'Unlock a stop’s optional hint (applies configured point/time penalty once)',
+  })
+  useHint(
+    @CurrentUser() user: RequestUser | undefined,
+    @Param('huntId') huntId: string,
+    @Body() dto: UseHintDto,
+  ) {
+    return this.hunts.useHint(user, huntId, dto);
+  }
+
+  @Post(':huntId/photo-proof')
+  @OptionalAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Upload a PHOTO_PROOF image to Supabase Storage for host approval',
+  })
+  submitPhotoProof(
+    @CurrentUser() user: RequestUser | undefined,
+    @Param('huntId') huntId: string,
+    @Body() dto: SubmitPhotoProofDto,
+  ) {
+    return this.hunts.submitPhotoProof(user, huntId, dto);
+  }
+
+  @Get(':huntId/photo-proofs')
+  @ApiOperation({ summary: 'List photo proof submissions for host review (author only)' })
+  listPhotoProofs(
+    @CurrentUser() user: RequestUser,
+    @Param('huntId') huntId: string,
+    @Query('status') status?: string,
+  ) {
+    return this.hunts.listPhotoSubmissions(user.id, huntId, status);
+  }
+
+  @Patch(':huntId/photo-proofs/:submissionId')
+  @ApiOperation({ summary: 'Approve or reject a photo proof submission (author only)' })
+  reviewPhotoProof(
+    @CurrentUser() user: RequestUser,
+    @Param('huntId') huntId: string,
+    @Param('submissionId') submissionId: string,
+    @Body() dto: ReviewPhotoSubmissionDto,
+  ) {
+    return this.hunts.reviewPhotoSubmission(user.id, huntId, submissionId, dto);
+  }
+
+  @Get(':huntId/leaderboard')
+  @OptionalAuth()
+  @ApiOperation({ summary: 'Ranked team leaderboard for a hunt (no GPS/keys/tokens)' })
+  leaderboard(@Param('huntId') huntId: string) {
+    return this.hunts.getLeaderboard(huntId);
   }
 }

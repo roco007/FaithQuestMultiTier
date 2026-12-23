@@ -7,6 +7,8 @@ import {
   validateReorder,
 } from './services/hunt-route.service.js';
 import { HuntGateService } from './services/hunt-gate.service.js';
+import { HuntScoringService } from './services/hunt-scoring.service.js';
+import { PhotoStorageService } from './services/photo-storage.service.js';
 import {
   ACTIVE_WINDOW_MINUTES,
   isSeenRecently,
@@ -16,12 +18,19 @@ import {
   toHuntProgressDto,
   type HuntDto,
   type HuntJoinDto,
+  type HuntLeaderboardDto,
   type HuntPlayerDto,
   type HuntPlayersDto,
   type HuntPreviewDto,
   type HuntProgressDto,
+  type PhotoSubmissionDto,
   type StopIndex,
 } from './hunt.mapper.js';
+import type {
+  ReviewPhotoSubmissionDto,
+  SubmitPhotoProofDto,
+  UseHintDto,
+} from './dto/competition.dto.js';
 import type {
   CreateHuntDto,
   FindHuntsQueryDto,
@@ -65,6 +74,8 @@ export class HuntsService {
     private readonly prisma: PrismaService,
     private readonly routes: HuntRouteService,
     private readonly gate: HuntGateService,
+    private readonly scoring: HuntScoringService,
+    private readonly photoStorage: PhotoStorageService,
   ) {}
 
   /** `/hunts` — created or joined, always just the caller's own hunts. */
@@ -141,6 +152,12 @@ export class HuntsService {
               key: stop.key ?? null,
               questions: (stop.questions ?? null) as Prisma.InputJsonValue,
               isTreasure: stop.isTreasure,
+              challengeType: stop.challengeType,
+              qrExpectedValue: stop.qrExpectedValue ?? null,
+              points: stop.points,
+              hintPenaltyPoints: stop.hintPenaltyPoints,
+              hintPenaltySeconds: stop.hintPenaltySeconds,
+              photoPrompt: stop.photoPrompt ?? null,
             })),
           },
         },
@@ -181,6 +198,10 @@ export class HuntsService {
           data: {
             route: Prisma.JsonNull,
             discoveredNodeIds: [],
+            usedHintNodeIds: [],
+            score: 0,
+            penaltySeconds: 0,
+            hintPenaltyPoints: 0,
             currentNode: 0,
             completed: false,
             completedAt: null,
@@ -198,6 +219,12 @@ export class HuntsService {
             key: stop.key ?? null,
             questions: (stop.questions ?? null) as Prisma.InputJsonValue,
             isTreasure: stop.isTreasure,
+            challengeType: stop.challengeType,
+            qrExpectedValue: stop.qrExpectedValue ?? null,
+            points: stop.points,
+            hintPenaltyPoints: stop.hintPenaltyPoints,
+            hintPenaltySeconds: stop.hintPenaltySeconds,
+            photoPrompt: stop.photoPrompt ?? null,
           })),
         });
       }
@@ -631,7 +658,7 @@ export class HuntsService {
       checkpoints: { orderBy: { routePosition: 'asc' as const } },
     } satisfies Prisma.HuntParticipantInclude;
 
-    const [total, players, completed, active, recent] = await Promise.all([
+    const [total, players, completed, active, recent, pendingPhotoCount] = await Promise.all([
       this.prisma.huntParticipant.count({ where: { huntId: hunt.id } }),
       this.prisma.huntParticipant.findMany({
         where: { huntId: hunt.id },
@@ -653,6 +680,9 @@ export class HuntsService {
           lastSeenAt: { gte: new Date(now.getTime() - ACTIVE_WINDOW_MINUTES * 60 * 1000) },
         },
       }),
+      this.prisma.photoSubmission.count({
+        where: { huntId: hunt.id, status: 'PENDING' },
+      }),
     ]);
 
     const stops = new Map<string, StopIndex>(
@@ -672,6 +702,7 @@ export class HuntsService {
         playingNow: recent,
         completed,
         inProgress: active,
+        pendingPhotoCount,
       },
     };
   }
@@ -747,16 +778,46 @@ export class HuntsService {
       throw ApiException.notFound('NOT_FOUND', 'That stop is no longer part of this hunt.');
     }
 
+    if (stop.challengeType === 'PHOTO_PROOF') {
+      const approved = await this.prisma.photoSubmission.findFirst({
+        where: {
+          huntId: hunt.id,
+          participantId: participant.id,
+          nodeId: stop.id,
+          status: 'APPROVED',
+        },
+        select: { id: true },
+      });
+      if (!approved) {
+        throw ApiException.businessRule(
+          'PHOTO_PROOF_REQUIRED',
+          'Upload a photo proof and wait for host approval to clear this stop.',
+        );
+      }
+    }
+
     const verdict = this.gate.evaluate(
-      { key: stop.key, questions: stop.questions },
+      {
+        key: stop.key,
+        questions: stop.questions,
+        challengeType: stop.challengeType,
+        qrExpectedValue: stop.qrExpectedValue,
+      },
       dto.key,
       dto.answers,
+      dto.qrValue,
     );
     if (!verdict.ok) {
       if (verdict.reason === 'INVALID_KEY') {
         throw ApiException.businessRule(
           'INVALID_KEY',
           "That key doesn't match. Use the key on screen — it is the one handed over for this location.",
+        );
+      }
+      if (verdict.reason === 'INVALID_QR_CODE') {
+        throw ApiException.businessRule(
+          'INVALID_QR_CODE',
+          "That QR code doesn't match this location. Scan the official code placed here.",
         );
       }
       throw ApiException.businessRule(
@@ -767,6 +828,8 @@ export class HuntsService {
     }
 
     const updatedIds = [...discovered, stop.id];
+    const usedHints = asStringArray(participant.usedHintNodeIds);
+    const breakdown = this.scoring.compute(hunt.nodes, updatedIds, usedHints);
     const isComplete = updatedIds.length >= route.length;
     const reachedAt = new Date();
     // Position in *their* route, which the creator's report shows as "stop N".
@@ -784,6 +847,9 @@ export class HuntsService {
         data: {
           discoveredNodeIds: updatedIds,
           currentNode: updatedIds.length,
+          score: breakdown.score,
+          penaltySeconds: breakdown.penaltySeconds,
+          hintPenaltyPoints: breakdown.hintPenaltyPoints,
           completed: isComplete,
           completedAt: isComplete ? reachedAt : null,
           lastSeenAt: reachedAt,
@@ -885,6 +951,12 @@ export class HuntsService {
         key: stop.key ? this.gate.normaliseKey(stop.key) : undefined,
         questions: Array.isArray(stop.questions) ? stop.questions : undefined,
         isTreasure: stop.isTreasure,
+        challengeType: stop.challengeType ?? 'KEY_QUIZ',
+        qrExpectedValue: stop.qrExpectedValue?.trim() || undefined,
+        points: stop.points ?? 100,
+        hintPenaltyPoints: stop.hintPenaltyPoints ?? 0,
+        hintPenaltySeconds: stop.hintPenaltySeconds ?? 0,
+        photoPrompt: stop.photoPrompt?.trim() || undefined,
       };
     });
 
@@ -990,6 +1062,330 @@ export class HuntsService {
       'CONFLICT',
       'Could not allocate a hunt code — please try again.',
     );
+  }
+
+  /**
+   * `POST /hunts/:huntId/hint` — unlock a stop's optional hint, applying any
+   * configured point/time penalty exactly once (idempotent per stop).
+   */
+  async useHint(
+    user: RequestUser | undefined,
+    huntId: string,
+    dto: UseHintDto,
+  ): Promise<{
+    nodeId: string;
+    hint: string;
+    penaltyPointsApplied: number;
+    penaltySecondsApplied: number;
+    alreadyUnlocked: boolean;
+    progress: HuntProgressDto;
+  }> {
+    const hunt = await this.findEntityOrFail(huntId);
+    const participant = await this.resolveParticipant(hunt.id, user, dto.guestToken);
+    if (!participant) {
+      throw ApiException.forbidden('HUNT_NOT_JOINED', 'Join this hunt before requesting a hint.');
+    }
+    const stop = hunt.nodes.find((node) => node.id === dto.nodeId);
+    if (!stop) {
+      throw ApiException.notFound('NOT_FOUND', 'That stop is not part of this hunt.');
+    }
+
+    const discovered = asStringArray(participant.discoveredNodeIds);
+    const usedHints = asStringArray(participant.usedHintNodeIds);
+    const alreadyUnlocked = usedHints.includes(stop.id);
+    const nextHints = alreadyUnlocked ? usedHints : [...usedHints, stop.id];
+    const breakdown = this.scoring.compute(hunt.nodes, discovered, nextHints);
+
+    const updated = alreadyUnlocked
+      ? participant
+      : await this.prisma.huntParticipant.update({
+          where: { id: participant.id },
+          data: {
+            usedHintNodeIds: nextHints,
+            score: breakdown.score,
+            penaltySeconds: breakdown.penaltySeconds,
+            hintPenaltyPoints: breakdown.hintPenaltyPoints,
+            lastSeenAt: new Date(),
+          },
+        });
+
+    return {
+      nodeId: stop.id,
+      hint: stop.questNode.clue ?? '',
+      penaltyPointsApplied: alreadyUnlocked ? 0 : stop.hintPenaltyPoints,
+      penaltySecondsApplied: alreadyUnlocked ? 0 : stop.hintPenaltySeconds,
+      alreadyUnlocked,
+      progress: toHuntProgressDto(updated, hunt.id),
+    };
+  }
+
+  /**
+   * `POST /hunts/:huntId/photo-proof` — upload a `PHOTO_PROOF` image to
+   * Supabase Storage and enqueue it for host review.
+   */
+  async submitPhotoProof(
+    user: RequestUser | undefined,
+    huntId: string,
+    dto: SubmitPhotoProofDto,
+  ): Promise<PhotoSubmissionDto> {
+    const hunt = await this.findEntityOrFail(huntId);
+    const participant = await this.resolveParticipant(hunt.id, user, dto.guestToken);
+    if (!participant) {
+      throw ApiException.forbidden('HUNT_NOT_JOINED', 'Join this hunt before submitting a photo.');
+    }
+    const stop = hunt.nodes.find((node) => node.id === dto.nodeId);
+    if (!stop) {
+      throw ApiException.notFound('NOT_FOUND', 'That stop is not part of this hunt.');
+    }
+    if (stop.challengeType !== 'PHOTO_PROOF') {
+      throw ApiException.badRequest(
+        'VALIDATION_ERROR',
+        'This stop does not accept photo proof submissions.',
+      );
+    }
+
+    const uploaded = await this.photoStorage.uploadDataUrl(
+      hunt.id,
+      participant.id,
+      dto.dataUrl,
+    );
+
+    const created = await this.prisma.photoSubmission.create({
+      data: {
+        huntId: hunt.id,
+        participantId: participant.id,
+        nodeId: stop.id,
+        storagePath: uploaded.storagePath,
+        publicUrl: uploaded.publicUrl,
+        note: dto.note?.trim() || null,
+        status: 'PENDING',
+      },
+      include: {
+        participant: { select: { teamName: true, userId: true } },
+        node: { include: { questNode: { select: { title: true } } } },
+      },
+    });
+
+    return {
+      id: created.id,
+      huntId: created.huntId,
+      participantId: created.participantId,
+      teamName: created.participant.teamName ?? (created.participant.userId ? 'Player' : 'Guest'),
+      isGuest: created.participant.userId === null,
+      nodeId: created.nodeId,
+      stopName: created.node.questNode.title,
+      publicUrl: created.publicUrl,
+      note: created.note,
+      status: created.status,
+      rejectionReason: created.rejectionReason,
+      createdAt: created.createdAt.toISOString(),
+      reviewedAt: created.reviewedAt?.toISOString() ?? null,
+    };
+  }
+
+  /** `GET /hunts/:huntId/photo-proofs` — host approval queue (author-only). */
+  async listPhotoSubmissions(
+    userId: string,
+    huntId: string,
+    status?: string,
+  ): Promise<PhotoSubmissionDto[]> {
+    const hunt = await this.findEntityOrFail(huntId);
+    this.assertOwnsHunt(hunt.creatorId, userId, 'Only the organizer can review photo proofs.');
+
+    const validStatus =
+      status === 'PENDING' || status === 'APPROVED' || status === 'REJECTED' ? status : undefined;
+
+    const rows = await this.prisma.photoSubmission.findMany({
+      where: {
+        huntId: hunt.id,
+        ...(validStatus ? { status: validStatus } : {}),
+      },
+      include: {
+        participant: { select: { teamName: true, userId: true } },
+        node: { include: { questNode: { select: { title: true } } } },
+      },
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      take: 100,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      huntId: row.huntId,
+      participantId: row.participantId,
+      teamName: row.participant.teamName ?? (row.participant.userId ? 'Player' : 'Guest'),
+      isGuest: row.participant.userId === null,
+      nodeId: row.nodeId,
+      stopName: row.node.questNode.title,
+      publicUrl: row.publicUrl,
+      note: row.note,
+      status: row.status,
+      rejectionReason: row.rejectionReason,
+      createdAt: row.createdAt.toISOString(),
+      reviewedAt: row.reviewedAt?.toISOString() ?? null,
+    }));
+  }
+
+  /**
+   * `PATCH /hunts/:huntId/photo-proofs/:submissionId` — host approves or rejects.
+   * Approving also clears the stop, records its checkpoint, and updates score
+   * atomically when the stop is next (or pending) on the team's route.
+   */
+  async reviewPhotoSubmission(
+    userId: string,
+    huntId: string,
+    submissionId: string,
+    dto: ReviewPhotoSubmissionDto,
+  ): Promise<PhotoSubmissionDto> {
+    const hunt = await this.findEntityOrFail(huntId);
+    this.assertOwnsHunt(hunt.creatorId, userId, 'Only the organizer can review photo proofs.');
+
+    const submission = await this.prisma.photoSubmission.findFirst({
+      where: { id: submissionId, huntId: hunt.id },
+      include: {
+        participant: true,
+        node: { include: { questNode: { select: { title: true } } } },
+      },
+    });
+    if (!submission) {
+      throw ApiException.notFound('NOT_FOUND', 'That photo submission does not exist.');
+    }
+
+    const reviewedAt = new Date();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const reviewed = await tx.photoSubmission.update({
+        where: { id: submission.id },
+        data: {
+          status: dto.decision,
+          reviewedBy: userId,
+          reviewedAt,
+          rejectionReason:
+            dto.decision === 'REJECTED' ? dto.rejectionReason?.trim() || null : null,
+        },
+      });
+
+      if (dto.decision === 'APPROVED') {
+        const participant = submission.participant;
+        const discovered = asStringArray(participant.discoveredNodeIds);
+        if (!discovered.includes(submission.nodeId)) {
+          const updatedIds = [...discovered, submission.nodeId];
+          const usedHints = asStringArray(participant.usedHintNodeIds);
+          const breakdown = this.scoring.compute(hunt.nodes, updatedIds, usedHints);
+          const publishedRoute = asStringArray(hunt.route);
+          const pinnedRoute = asStringArray(participant.route);
+          const route = this.routes.resolve(
+            hunt.nodes.map((node) => ({ id: node.id, isTreasure: node.isTreasure })),
+            pinnedRoute.length > 0 ? pinnedRoute : null,
+            publishedRoute.length > 0 ? publishedRoute : null,
+          );
+          const routePos = Math.max(
+            1,
+            route.findIndex((s) => s.id === submission.nodeId) + 1,
+          );
+          const isComplete = updatedIds.length >= route.length;
+
+          await tx.huntParticipant.update({
+            where: { id: participant.id },
+            data: {
+              discoveredNodeIds: updatedIds,
+              currentNode: updatedIds.length,
+              score: breakdown.score,
+              penaltySeconds: breakdown.penaltySeconds,
+              hintPenaltyPoints: breakdown.hintPenaltyPoints,
+              completed: isComplete,
+              completedAt: isComplete ? reviewedAt : null,
+              lastSeenAt: reviewedAt,
+            },
+          });
+
+          try {
+            await tx.huntCheckpointEvent.create({
+              data: {
+                participantId: participant.id,
+                huntId: hunt.id,
+                nodeId: submission.nodeId,
+                routePosition: routePos,
+                reachedAt: reviewedAt,
+                elapsedMs: Math.max(0, reviewedAt.getTime() - participant.joinedAt.getTime()),
+              },
+            });
+          } catch (error) {
+            if (!isUniqueViolation(error)) throw error;
+          }
+        }
+      }
+
+      return reviewed;
+    });
+
+    return {
+      id: updated.id,
+      huntId: updated.huntId,
+      participantId: updated.participantId,
+      teamName: submission.participant.teamName ?? (submission.participant.userId ? 'Player' : 'Guest'),
+      isGuest: submission.participant.userId === null,
+      nodeId: updated.nodeId,
+      stopName: submission.node.questNode.title,
+      publicUrl: updated.publicUrl,
+      note: updated.note,
+      status: updated.status,
+      rejectionReason: updated.rejectionReason,
+      createdAt: updated.createdAt.toISOString(),
+      reviewedAt: updated.reviewedAt?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * `GET /hunts/:huntId/leaderboard` — ranked competitive standings (public to
+   * anyone with the hunt id/share code; exposes NO guestTokens, GPS, keys, or answers).
+   */
+  async getLeaderboard(huntId: string): Promise<HuntLeaderboardDto> {
+    const hunt = await this.findEntityOrFail(huntId);
+    const participants = await this.prisma.huntParticipant.findMany({
+      where: { huntId: hunt.id },
+      select: {
+        id: true,
+        teamName: true,
+        userId: true,
+        discoveredNodeIds: true,
+        usedHintNodeIds: true,
+        score: true,
+        penaltySeconds: true,
+        hintPenaltyPoints: true,
+        completed: true,
+        joinedAt: true,
+        completedAt: true,
+      },
+    });
+
+    const ranked = this.scoring.rankTeams(
+      participants.map((p) => {
+        const discovered = asStringArray(p.discoveredNodeIds);
+        const hints = asStringArray(p.usedHintNodeIds);
+        const totalElapsedMs =
+          p.completedAt === null ? null : Math.max(0, p.completedAt.getTime() - p.joinedAt.getTime());
+        return {
+          participantId: p.id,
+          teamName: p.teamName?.trim() || (p.userId ? 'Player' : 'Guest'),
+          isGuest: p.userId === null,
+          score: p.score,
+          stopsCleared: discovered.length,
+          totalStops: hunt.nodes.length,
+          completed: p.completed,
+          totalElapsedMs,
+          penaltySeconds: p.penaltySeconds,
+          hintPenaltyPoints: p.hintPenaltyPoints,
+          hintsUsed: hints.length,
+          joinedAtMs: p.joinedAt.getTime(),
+        };
+      }),
+    );
+
+    return {
+      huntId: hunt.id,
+      title: hunt.title,
+      totalStops: hunt.nodes.length,
+      items: ranked.map(({ joinedAtMs: _joinedAtMs, ...entry }) => entry),
+    };
   }
 
   /** Sanitized public preview of a published hunt (safe for OG / link-preview bots). */

@@ -42,6 +42,12 @@ export const HUNT_CHARACTER_TYPES = [
   'oracle',
 ] as const;
 
+export const HUNT_CHALLENGE_TYPES = [
+  'KEY_QUIZ',
+  'QR_SCAN',
+  'PHOTO_PROOF',
+] as const;
+
 /**
  * One stop of a hunt.
  *
@@ -154,6 +160,51 @@ export class HuntStopDto {
   @IsOptional()
   @IsBoolean()
   isTreasure?: boolean;
+
+  @ApiPropertyOptional({ enum: HUNT_CHALLENGE_TYPES, default: 'KEY_QUIZ' })
+  @IsOptional()
+  @IsIn(HUNT_CHALLENGE_TYPES as unknown as string[])
+  challengeType?: 'KEY_QUIZ' | 'QR_SCAN' | 'PHOTO_PROOF';
+
+  @ApiPropertyOptional({ description: 'Expected QR code payload when challengeType is QR_SCAN.' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(256)
+  qrExpectedValue?: string | null;
+
+  @ApiPropertyOptional({ default: 100, minimum: 0, maximum: 10000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  points?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0, maximum: 10000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  hintPenaltyPoints?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0, maximum: 3600 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3_600)
+  hintPenaltySeconds?: number;
+
+  @ApiPropertyOptional({ description: 'Photo instructions when challengeType is PHOTO_PROOF.' })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  photoPrompt?: string | null;
 }
 
 /**

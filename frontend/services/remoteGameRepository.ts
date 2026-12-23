@@ -134,6 +134,11 @@ function toServerCharId(localCharId: string, entry: SyncEntry | null): string {
   return entry?.chars[localCharId] ?? localCharId;
 }
 
+/** Resolves a device-local stop id to its server `HuntNode` UUID when mapped. */
+export async function serverNodeIdFor(localHuntId: string, localCharId: string): Promise<string> {
+  return toServerCharId(localCharId, await entryFor(localHuntId));
+}
+
 /** Server hunt-node id → local character id (reverse of the order mapping). */
 function toLocalCharId(serverCharId: string, entry: SyncEntry | null): string {
   if (!entry) return serverCharId;
@@ -170,6 +175,12 @@ function dtoToHuntGame(dto: HuntDto, localId: string, entry: SyncEntry | null): 
       ...(c.key ? { key: c.key } : {}),
       ...(Array.isArray(c.questions) ? { questions: c.questions as HuntQuestion[] } : {}),
       ...(c.isTreasure ? { isTreasure: true } : {}),
+      ...(c.challengeType ? { challengeType: c.challengeType } : {}),
+      ...(c.qrExpectedValue ? { qrExpectedValue: c.qrExpectedValue } : {}),
+      ...(typeof c.points === 'number' ? { points: c.points } : {}),
+      ...(typeof c.hintPenaltyPoints === 'number' ? { hintPenaltyPoints: c.hintPenaltyPoints } : {}),
+      ...(typeof c.hintPenaltySeconds === 'number' ? { hintPenaltySeconds: c.hintPenaltySeconds } : {}),
+      ...(c.photoPrompt ? { photoPrompt: c.photoPrompt } : {}),
     }));
 
   return {
@@ -208,6 +219,12 @@ function toStopInputs(game: HuntGame): HuntStopInput[] {
       ? { questions: ch.questions as unknown as Record<string, unknown>[] }
       : {}),
     isTreasure: isTreasureStop(ch),
+    challengeType: ch.challengeType ?? 'KEY_QUIZ',
+    ...(ch.qrExpectedValue ? { qrExpectedValue: ch.qrExpectedValue } : {}),
+    ...(typeof ch.points === 'number' ? { points: ch.points } : {}),
+    ...(typeof ch.hintPenaltyPoints === 'number' ? { hintPenaltyPoints: ch.hintPenaltyPoints } : {}),
+    ...(typeof ch.hintPenaltySeconds === 'number' ? { hintPenaltySeconds: ch.hintPenaltySeconds } : {}),
+    ...(ch.photoPrompt ? { photoPrompt: ch.photoPrompt } : {}),
     // The place itself travels with the stop. A location the catalogue does not
     // have is registered server-side from exactly these fields — without them
     // `POST /hunts` refused the whole hunt and it stayed device-local, invisible
@@ -627,6 +644,9 @@ async function shadowSync(snapshot: HuntProgress): Promise<ShadowSyncOutcome> {
         const updated = await huntsApi.discover(serverId, {
           nodeId: toServerCharId(localCharId, entry),
           ...(character?.key ? { key: character.key } : {}),
+          ...(character?.challengeType === 'QR_SCAN' && character.qrExpectedValue
+            ? { qrValue: character.qrExpectedValue }
+            : {}),
           // The same token identifies the guest on the gate call as on join.
           ...(joined.guestToken ? { guestToken: joined.guestToken } : {}),
         });
@@ -954,6 +974,14 @@ export const remoteGameRepository: GameRepository = {
           ...(teamName ? { teamName } : {}),
           status: dto.status,
           completedAt: dto.completedAt ?? null,
+          ...(typeof dto.score === 'number' ? { score: dto.score } : {}),
+          ...(typeof dto.penaltySeconds === 'number' ? { penaltySeconds: dto.penaltySeconds } : {}),
+          ...(typeof dto.hintPenaltyPoints === 'number'
+            ? { hintPenaltyPoints: dto.hintPenaltyPoints }
+            : {}),
+          ...(Array.isArray(dto.usedHintNodeIds)
+            ? { usedHintNodeIds: toLocalIds(dto.usedHintNodeIds, entry) }
+            : {}),
         };
         await localGameRepository.saveProgress(translated);
         return translated;

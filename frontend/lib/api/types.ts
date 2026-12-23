@@ -186,6 +186,12 @@ export interface HuntCharacterDto {
   key?: string;
   questions?: unknown;
   isTreasure?: boolean;
+  challengeType?: 'KEY_QUIZ' | 'QR_SCAN' | 'PHOTO_PROOF';
+  qrExpectedValue?: string | null;
+  points?: number;
+  hintPenaltyPoints?: number;
+  hintPenaltySeconds?: number;
+  photoPrompt?: string | null;
 }
 
 /** A hunt with its stops in authored order — superset of the frontend `HuntGame`. */
@@ -241,6 +247,10 @@ export interface HuntProgressDto {
   teamName?: string | null;
   status: 'active' | 'completed';
   completedAt?: string | null;
+  score?: number;
+  penaltySeconds?: number;
+  hintPenaltyPoints?: number;
+  usedHintNodeIds?: string[];
 }
 
 /**
@@ -286,6 +296,11 @@ export interface HuntPlayerDto {
   completedAt: string | null;
   /** Whole-round time; null while still playing. */
   totalElapsedMs: number | null;
+  score?: number;
+  hintPenaltyPoints?: number;
+  penaltySeconds?: number;
+  hintsUsed?: number;
+  adjustedElapsedMs?: number | null;
 
   stopsCleared: number;
   totalStops: number;
@@ -321,7 +336,56 @@ export interface HuntPlayersDto {
     playingNow: number;
     completed: number;
     inProgress: number;
+    pendingPhotoCount?: number;
   };
+}
+
+export interface HuntLeaderboardEntryDto {
+  rank: number;
+  participantId: string;
+  teamName: string;
+  isGuest: boolean;
+  score: number;
+  stopsCleared: number;
+  totalStops: number;
+  completed: boolean;
+  totalElapsedMs: number | null;
+  penaltySeconds: number;
+  hintPenaltyPoints: number;
+  hintsUsed: number;
+  adjustedElapsedMs: number | null;
+}
+
+export interface HuntLeaderboardDto {
+  huntId: string;
+  title: string;
+  totalStops: number;
+  items: HuntLeaderboardEntryDto[];
+}
+
+export interface PhotoSubmissionDto {
+  id: string;
+  huntId: string;
+  participantId: string;
+  teamName: string;
+  isGuest: boolean;
+  nodeId: string;
+  stopName: string;
+  publicUrl: string;
+  note: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface UseHintResultDto {
+  nodeId: string;
+  hint: string;
+  penaltyPointsApplied: number;
+  penaltySecondsApplied: number;
+  alreadyUnlocked: boolean;
+  progress: HuntProgressDto;
 }
 
 /**

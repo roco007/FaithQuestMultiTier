@@ -35,7 +35,10 @@ export type ErrorCode =
   | 'HUNT_COMPLETED'
   | 'OUT_OF_ORDER_DISCOVERY'
   | 'INVALID_KEY'
-  | 'WRONG_ANSWER';
+  | 'WRONG_ANSWER'
+  | 'INVALID_QR_CODE'
+  | 'PHOTO_PROOF_REQUIRED'
+  | 'STORAGE_NOT_CONFIGURED';
 
 /** Default code for each HTTP status, used when mapping framework exceptions. */
 export const STATUS_TO_CODE: Record<number, ErrorCode> = {

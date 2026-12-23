@@ -20,6 +20,9 @@ import {
 } from 'lucide-react';
 import { useHunt, DiscoverResult, assertPresentedKey } from '../context/HuntContext';
 import { trackEvent } from '../lib/observability/analytics';
+import { huntsApi } from '../lib/api/hunts.api';
+import { readGuestToken, serverIdFor, serverNodeIdFor } from '../services/remoteGameRepository';
+import { CameraQRPuzzleBody } from './CameraQRPuzzle';
 import type { HuntCharacter } from '../types/hunt';
 import { useGame } from '../context/GameContext';
 import { useDeviceOrientation } from '../hooks/useDeviceOrientation';
@@ -121,7 +124,7 @@ type CameraState = 'starting' | 'active' | 'error';
  *                 end-of-hunt character plays its clip and nothing else, and
  *                 "Finish hunt" hands the congratulations to the page.
  */
-type ARPhase = 'meeting' | 'hunting' | 'key' | 'quiz' | 'reveal';
+type ARPhase = 'meeting' | 'hunting' | 'key' | 'qr' | 'photo' | 'quiz' | 'reveal';
 
 /**
  * The hand-over — the next location's name, its key and its clue — is **on
@@ -194,7 +197,7 @@ export function HuntARCamera({
   onMeetingComplete,
   metCharacter = null,
 }: HuntARCameraProps) {
-  const { currentCharacter, discoverCurrentCharacter } = useHunt();
+  const { activeGame, currentCharacter, discoverCurrentCharacter } = useHunt();
   const { userLocation } = useGame();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -225,6 +228,13 @@ export function HuntARCamera({
   const [quizError, setQuizError] = useState<string | null>(null);
   /** True while the final pass is being recorded (discovery in flight). */
   const [quizChecking, setQuizChecking] = useState(false);
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [photoNote, setPhotoNote] = useState('');
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [hintPenaltyNotice, setHintPenaltyNotice] = useState<string | null>(null);
+  const [hintBusy, setHintBusy] = useState(false);
   /** Set once the right key is presented — drives the hand-over card. */
   const [reveal, setReveal] = useState<DiscoverResult | null>(null);
   /**
@@ -471,7 +481,7 @@ export function HuntARCamera({
     dims.height -
     (phase === 'key'
       ? KEY_PANEL_RESERVE_PX
-      : phase === 'quiz' || phase === 'meeting'
+      : phase === 'quiz' || phase === 'qr' || phase === 'photo' || phase === 'meeting'
         ? QUIZ_PANEL_RESERVE_PX
         : BOTTOM_HUD_RESERVE_PX),
     hudSafeTopPx
@@ -631,6 +641,12 @@ export function HuntARCamera({
     setQuizText('');
     setQuizError(null);
     setQuizChecking(false);
+    setQrError(null);
+    setPhotoNote('');
+    setPhotoUploading(false);
+    setPhotoStatus(null);
+    setPhotoError(null);
+    setHintPenaltyNotice(null);
     setMediaCue(0);
     setVideoPaused(false);
     void orientation.requestOrientationPermission();
@@ -835,6 +851,39 @@ export function HuntARCamera({
         setKeyError('This hunt has nothing left to discover.');
         return;
       }
+      // Key check runs first for every challenge type.
+      if (character.challengeType === 'QR_SCAN' && character.qrExpectedValue) {
+        assertPresentedKey(character, keyInput);
+        trackEvent('key_presented', {
+          stopId: character.id,
+          stopOrder: character.order,
+          hasQuestions: Boolean(character.questions?.length),
+          matched: true,
+        });
+        setKeyError(null);
+        setQrError(null);
+        stopCamera();
+        setPhase('qr');
+        triggerHaptic('success');
+        playSoundEffect('correct');
+        return;
+      }
+      if (character.challengeType === 'PHOTO_PROOF') {
+        assertPresentedKey(character, keyInput);
+        trackEvent('key_presented', {
+          stopId: character.id,
+          stopOrder: character.order,
+          hasQuestions: false,
+          matched: true,
+        });
+        setKeyError(null);
+        setPhotoError(null);
+        setPhotoStatus(null);
+        setPhase('photo');
+        triggerHaptic('success');
+        playSoundEffect('correct');
+        return;
+      }
       // Held for the reveal below: the stop is gone from the route by then.
       if (character.questions && character.questions.length > 0) {
         // Same mismatch error as the context — but nothing recorded yet. The
@@ -886,7 +935,97 @@ export function HuntARCamera({
     discoverCurrentCharacter,
     resetQuiz,
     beginReveal,
+    stopCamera,
   ]);
+
+  const handleQrSolved = useCallback(
+    async (value: string) => {
+      const stop = currentCharacter;
+      if (!stop || !stop.qrExpectedValue) return;
+      const matched =
+        value.trim().toLowerCase() === stop.qrExpectedValue.trim().toLowerCase();
+      if (!matched) {
+        setQrError("That QR code doesn't match this location. Try again.");
+        triggerHaptic('warning');
+        playSoundEffect('wrong');
+        return;
+      }
+      setQrError(null);
+      void startCamera();
+      if (stop.questions && stop.questions.length > 0) {
+        resetQuiz();
+        setPhase('quiz');
+        triggerHaptic('success');
+        playSoundEffect('correct');
+        return;
+      }
+      try {
+        const result = await discoverCurrentCharacter(keyInput);
+        if (result) beginReveal(result, stop);
+      } catch (err) {
+        setQrError(err instanceof Error ? err.message : 'Could not unlock stop.');
+      }
+    },
+    [currentCharacter, startCamera, resetQuiz, discoverCurrentCharacter, keyInput, beginReveal],
+  );
+
+  const handlePhotoUpload = useCallback(
+    async (file: File | undefined) => {
+      if (!file || !currentCharacter || !activeGame || photoUploading) return;
+      setPhotoUploading(true);
+      setPhotoError(null);
+      setPhotoStatus(null);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Could not read the selected photo.'));
+          reader.readAsDataURL(file);
+        });
+        const serverId = await serverIdFor(activeGame.id);
+        const serverNodeId = await serverNodeIdFor(activeGame.id, currentCharacter.id);
+        const guestToken = (await readGuestToken(serverId)) ?? undefined;
+        await huntsApi.submitPhotoProof(serverId, {
+          nodeId: serverNodeId,
+          dataUrl,
+          note: photoNote.trim() || undefined,
+          ...(guestToken ? { guestToken } : {}),
+        });
+        setPhotoStatus('Photo submitted! Waiting for host approval to clear this stop.');
+        triggerHaptic('success');
+      } catch (err) {
+        setPhotoError(err instanceof Error ? err.message : 'Photo upload failed.');
+        triggerHaptic('warning');
+      } finally {
+        setPhotoUploading(false);
+      }
+    },
+    [currentCharacter, activeGame, photoUploading, photoNote],
+  );
+
+  const handleUnlockHint = useCallback(async () => {
+    if (!currentCharacter || !activeGame || hintBusy) return;
+    setHintBusy(true);
+    try {
+      const serverId = await serverIdFor(activeGame.id);
+      const serverNodeId = await serverNodeIdFor(activeGame.id, currentCharacter.id);
+      const guestToken = (await readGuestToken(serverId)) ?? undefined;
+      const res = await huntsApi.useHint(serverId, {
+        nodeId: serverNodeId,
+        ...(guestToken ? { guestToken } : {}),
+      });
+      setHintPenaltyNotice(
+        res.alreadyUnlocked
+          ? `Hint unlocked: ${res.hint}`
+          : `Hint unlocked (-${res.penaltyPointsApplied} pts / +${res.penaltySecondsApplied}s): ${res.hint}`,
+      );
+      triggerHaptic('light');
+    } catch {
+      setHintPenaltyNotice(currentCharacter.hint || 'No extra hint configured.');
+    } finally {
+      setHintBusy(false);
+    }
+  }, [currentCharacter, activeGame, hintBusy]);
 
   /**
    * Submits the current question's answer. A wrong answer keeps the player on
@@ -1008,6 +1147,12 @@ export function HuntARCamera({
     }
     if (phase === 'key' && stopCharacter) {
       return `At ${stopCharacter.name} — present your key below`;
+    }
+    if (phase === 'qr' && stopCharacter) {
+      return `Key accepted — scan the QR code at ${stopCharacter.name}`;
+    }
+    if (phase === 'photo' && stopCharacter) {
+      return `Key accepted — submit photo proof for ${stopCharacter.name}`;
     }
     if (phase === 'quiz' && stopCharacter) {
       return `Key accepted — answer ${quizQuestions.length} question${quizQuestions.length === 1 ? '' : 's'
@@ -1232,6 +1377,24 @@ export function HuntARCamera({
                 {stopCharacter.altitudeMeters}m above ground
               </span>
             )}
+            {((stopCharacter.hintPenaltyPoints ?? 0) > 0 ||
+              (stopCharacter.hintPenaltySeconds ?? 0) > 0) && (
+              <button
+                type="button"
+                className="arChip arChipBtn arChipKey"
+                onClick={() => void handleUnlockHint()}
+                disabled={hintBusy}
+              >
+                {hintBusy
+                  ? 'Unlocking hint…'
+                  : `Hint (-${stopCharacter.hintPenaltyPoints ?? 0}p / +${stopCharacter.hintPenaltySeconds ?? 0}s)`}
+              </button>
+            )}
+          </div>
+        )}
+        {hintPenaltyNotice && (
+          <div className="arHintBar" role="status">
+            <p className="arHintBarText">{hintPenaltyNotice}</p>
           </div>
         )}
 
@@ -1347,6 +1510,73 @@ export function HuntARCamera({
             <p className="arKeyHelper">
               {`${activeCharacter.name} stays right here until the right key is presented — the hunt does not move on without it.`}
             </p>
+          </div>
+        )}
+
+        {/* QR scan challenge gate — reuses CameraQRPuzzleBody directly. */}
+        {phase === 'qr' && stopCharacter && stopCharacter.qrExpectedValue && (
+          <div className="arQuizPanel">
+            <CameraQRPuzzleBody
+              puzzle={{
+                type: 'camera_qr',
+                targetLandmarkName: stopCharacter.name,
+                qrExpectedValue: stopCharacter.qrExpectedValue,
+                hintPhrase: stopCharacter.hint || 'Scan the code placed at this location.',
+              }}
+              onSolved={(value) => void handleQrSolved(value)}
+              submitted={false}
+            />
+            {qrError && (
+              <p className="arKeyError" role="alert">
+                {qrError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Photo proof upload gate — sends to Supabase Storage for host approval. */}
+        {phase === 'photo' && stopCharacter && (
+          <div className="arQuizPanel">
+            <span className="arKeyPanelLabel">
+              <Camera size={12} /> Photo proof required
+            </span>
+            <p className="arQuizPrompt">
+              {stopCharacter.photoPrompt ||
+                `Take a photo at ${stopCharacter.name} for the organizer to verify.`}
+            </p>
+            <input
+              className="arQuizInput"
+              value={photoNote}
+              onChange={(e) => setPhotoNote(e.target.value)}
+              placeholder="Optional team note…"
+              disabled={photoUploading}
+            />
+            <label className="btnAmber" style={{ justifyContent: 'center', cursor: photoUploading ? 'wait' : 'pointer' }}>
+              <Camera size={16} />
+              {photoUploading ? 'Uploading photo…' : 'Take or choose photo'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                style={{ display: 'none' }}
+                disabled={photoUploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handlePhotoUpload(file);
+                }}
+              />
+            </label>
+            {photoStatus && (
+              <p className="arHintBarText" role="status" style={{ color: 'var(--green)' }}>
+                {photoStatus}
+              </p>
+            )}
+            {photoError && (
+              <p className="arKeyError" role="alert">
+                {photoError}
+              </p>
+            )}
           </div>
         )}
 

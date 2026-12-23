@@ -73,6 +73,18 @@ enum ItemRarity {
   LEGENDARY
 }
 
+enum HuntChallengeType {
+  KEY_QUIZ
+  QR_SCAN
+  PHOTO_PROOF
+}
+
+enum PhotoSubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ---------------------------------------------------------------------------
 // Users & progress
 // ---------------------------------------------------------------------------
@@ -225,9 +237,10 @@ model Hunt {
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
-  creator      User               @relation("HuntCreator", fields: [creatorId], references: [id], onDelete: Restrict)
-  nodes        HuntNode[]
-  participants HuntParticipant[]
+  creator          User              @relation("HuntCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  nodes            HuntNode[]
+  participants     HuntParticipant[]
+  photoSubmissions PhotoSubmission[]
 
   @@index([creatorId])
   @@index([status])
@@ -254,12 +267,24 @@ model HuntNode {
   /// The `HuntQuestion[]` gate (Q) asked once the key is accepted.
   questions        Json?
   /// True for the treasure location — dealt last by every publish.
-  isTreasure       Boolean  @default(false)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  isTreasure         Boolean           @default(false)
+  /// Stop challenge mode (defaults to existing key + quiz gate).
+  challengeType      HuntChallengeType @default(KEY_QUIZ)
+  /// Expected QR payload when `challengeType` is `QR_SCAN`.
+  qrExpectedValue    String?           @db.VarChar(256)
+  /// Base points earned when this stop is cleared.
+  points             Int               @default(100)
+  /// Optional penalty applied once when a team explicitly unlocks this stop's hint.
+  hintPenaltyPoints  Int               @default(0)
+  hintPenaltySeconds Int               @default(0)
+  /// Prompt shown to players when `challengeType` is `PHOTO_PROOF`.
+  photoPrompt        String?           @db.Text
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
-  hunt      Hunt      @relation(fields: [huntId], references: [id], onDelete: Cascade)
-  questNode QuestNode @relation(fields: [questNodeId], references: [id], onDelete: Restrict)
+  hunt             Hunt              @relation(fields: [huntId], references: [id], onDelete: Cascade)
+  questNode        QuestNode         @relation(fields: [questNodeId], references: [id], onDelete: Restrict)
+  photoSubmissions PhotoSubmission[]
 
   @@unique([huntId, sequence])
   @@unique([huntId, questNodeId])
@@ -285,6 +310,14 @@ model HuntParticipant {
   route       Json?
   /// `HuntNode` ids discovered so far, in order.
   discoveredNodeIds Json?
+  /// `HuntNode` ids whose optional hint this team unlocked (prevents double penalties).
+  usedHintNodeIds   Json?
+  /// Cached competitive score (`max(0, earnedPoints - hintPenaltyPoints)`).
+  score             Int       @default(0)
+  /// Total hint time penalty in seconds added to elapsed time on leaderboards.
+  penaltySeconds    Int       @default(0)
+  /// Total hint point penalty deducted from base earned points.
+  hintPenaltyPoints Int       @default(0)
   /// The team name (or guest's chosen username) the player entered when they
   /// joined — asked for on the join screen, stored per-hunt so the same player
   /// can walk different hunts under different team names. Nullable because
@@ -311,6 +344,7 @@ model HuntParticipant {
   hunt         Hunt                  @relation(fields: [huntId], references: [id], onDelete: Cascade)
   user         User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   checkpoints  HuntCheckpointEvent[]
+  photoSubmissions PhotoSubmission[]
 
   /// Both indexes are needed, and neither is redundant. PostgreSQL treats every
   /// NULL in a unique index as distinct by default, so `huntId_userId` still
@@ -352,6 +386,30 @@ model HuntCheckpointEvent {
   @@unique([participantId, nodeId])
   @@index([huntId, reachedAt])
   @@index([participantId, routePosition])
+}
+
+/// Photo-proof submission uploaded by a team to Supabase Storage for host review.
+model PhotoSubmission {
+  id              String                @id @default(uuid())
+  huntId          String
+  participantId   String
+  nodeId          String
+  storagePath     String                @db.Text
+  publicUrl       String                @db.Text
+  note            String?               @db.Text
+  status          PhotoSubmissionStatus @default(PENDING)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  rejectionReason String?               @db.Text
+  createdAt       DateTime              @default(now())
+
+  hunt        Hunt            @relation(fields: [huntId], references: [id], onDelete: Cascade)
+  participant HuntParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  node        HuntNode        @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([huntId, status])
+  @@index([participantId, nodeId])
+  @@index([nodeId])
 }
 
 // ---------------------------------------------------------------------------

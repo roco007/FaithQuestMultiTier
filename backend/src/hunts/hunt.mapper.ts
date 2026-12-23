@@ -27,6 +27,12 @@ export interface HuntCharacterDto {
   key?: string;
   questions?: unknown;
   isTreasure?: boolean;
+  challengeType?: 'KEY_QUIZ' | 'QR_SCAN' | 'PHOTO_PROOF';
+  qrExpectedValue?: string | null;
+  points?: number;
+  hintPenaltyPoints?: number;
+  hintPenaltySeconds?: number;
+  photoPrompt?: string | null;
 }
 
 export interface HuntDto {
@@ -99,6 +105,10 @@ export interface HuntProgressDto {
   teamName?: string | null;
   status: 'active' | 'completed';
   completedAt?: string | null;
+  score?: number;
+  penaltySeconds?: number;
+  hintPenaltyPoints?: number;
+  usedHintNodeIds?: string[];
 }
 
 /**
@@ -166,6 +176,12 @@ function toHuntCharacterDto(
     ...(node.key ? { key: node.key } : {}),
     ...(node.questions ? { questions: node.questions } : {}),
     ...(node.isTreasure ? { isTreasure: true } : {}),
+    challengeType: node.challengeType,
+    ...(node.qrExpectedValue ? { qrExpectedValue: node.qrExpectedValue } : {}),
+    points: node.points,
+    hintPenaltyPoints: node.hintPenaltyPoints,
+    hintPenaltySeconds: node.hintPenaltySeconds,
+    ...(node.photoPrompt ? { photoPrompt: node.photoPrompt } : {}),
   };
 }
 
@@ -181,6 +197,11 @@ export function toHuntProgressDto(
   const route = Array.isArray(participant.route)
     ? (participant.route as unknown[]).filter((id): id is string => typeof id === 'string')
     : undefined;
+  const usedHints = Array.isArray(participant.usedHintNodeIds)
+    ? (participant.usedHintNodeIds as unknown[]).filter(
+        (id): id is string => typeof id === 'string',
+      )
+    : [];
 
   return {
     gameId: huntId,
@@ -190,6 +211,10 @@ export function toHuntProgressDto(
     ...(participant.teamName ? { teamName: participant.teamName } : {}),
     status: participant.completed ? 'completed' : 'active',
     completedAt: participant.completedAt?.toISOString() ?? null,
+    score: participant.score,
+    penaltySeconds: participant.penaltySeconds,
+    hintPenaltyPoints: participant.hintPenaltyPoints,
+    usedHintNodeIds: usedHints,
   };
 }
 
@@ -271,6 +296,12 @@ export interface HuntPlayerDto {
   completedAt: string | null;
   /** Whole-round time. Null while still playing (so the UI shows "so far"). */
   totalElapsedMs: number | null;
+  /** Competitive score (`max(0, earnedPoints - hintPenaltyPoints)`). */
+  score: number;
+  hintPenaltyPoints: number;
+  penaltySeconds: number;
+  hintsUsed: number;
+  adjustedElapsedMs: number | null;
 
   /** Stops cleared against the route length — reads as "3 of 12". */
   stopsCleared: number;
@@ -307,7 +338,47 @@ export interface HuntPlayersDto {
     playingNow: number;
     completed: number;
     inProgress: number;
+    pendingPhotoCount?: number;
   };
+}
+
+export interface HuntLeaderboardEntryDto {
+  rank: number;
+  participantId: string;
+  teamName: string;
+  isGuest: boolean;
+  score: number;
+  stopsCleared: number;
+  totalStops: number;
+  completed: boolean;
+  totalElapsedMs: number | null;
+  penaltySeconds: number;
+  hintPenaltyPoints: number;
+  hintsUsed: number;
+  adjustedElapsedMs: number | null;
+}
+
+export interface HuntLeaderboardDto {
+  huntId: string;
+  title: string;
+  totalStops: number;
+  items: HuntLeaderboardEntryDto[];
+}
+
+export interface PhotoSubmissionDto {
+  id: string;
+  huntId: string;
+  participantId: string;
+  teamName: string;
+  isGuest: boolean;
+  nodeId: string;
+  stopName: string;
+  publicUrl: string;
+  note: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 /**
@@ -355,6 +426,16 @@ export function toHuntPlayerDto(
 
   const joinedAtMs = participant.joinedAt.getTime();
   const finishedMs = participant.completedAt?.getTime() ?? null;
+  const totalElapsedMs = finishedMs === null ? null : finishedMs - joinedAtMs;
+  const usedHints = Array.isArray(participant.usedHintNodeIds)
+    ? (participant.usedHintNodeIds as unknown[]).filter(
+        (id): id is string => typeof id === 'string',
+      )
+    : [];
+  const adjustedElapsedMs =
+    totalElapsedMs === null
+      ? null
+      : Math.max(0, totalElapsedMs) + Math.max(0, participant.penaltySeconds) * 1000;
 
   return {
     participantId: participant.id,
@@ -373,7 +454,12 @@ export function toHuntPlayerDto(
     isActive: !participant.completed && isSeenRecently(participant.lastSeenAt, now),
     completed: participant.completed,
     completedAt: participant.completedAt?.toISOString() ?? null,
-    totalElapsedMs: finishedMs === null ? null : finishedMs - joinedAtMs,
+    totalElapsedMs,
+    score: participant.score,
+    hintPenaltyPoints: participant.hintPenaltyPoints,
+    penaltySeconds: participant.penaltySeconds,
+    hintsUsed: usedHints.length,
+    adjustedElapsedMs,
 
     stopsCleared: discovered.size,
     totalStops,

@@ -15,7 +15,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import type { HuntCharacter, HuntCharacterType, HuntQuestion, HuntQuestionType } from '../types/hunt';
+import type { HuntChallengeType, HuntCharacter, HuntCharacterType, HuntQuestion, HuntQuestionType } from '../types/hunt';
 import type { LocationCoordinates } from '../types/game';
 import type { CharacterAsset } from '../services/characterAssets';
 import { loadCharacterAssets } from '../services/characterAssets';
@@ -111,6 +111,14 @@ export function CharacterEditorModal({
   const [isTreasure, setIsTreasure] = useState(
     (initial?.isTreasure ?? initial?.isCongratulations) === true
   );
+  const [challengeType, setChallengeType] = useState<HuntChallengeType>(
+    initial?.challengeType ?? 'KEY_QUIZ'
+  );
+  const [qrExpectedValue, setQrExpectedValue] = useState(initial?.qrExpectedValue ?? '');
+  const [points, setPoints] = useState(initial?.points ?? 100);
+  const [hintPenaltyPoints, setHintPenaltyPoints] = useState(initial?.hintPenaltyPoints ?? 0);
+  const [hintPenaltySeconds, setHintPenaltySeconds] = useState(initial?.hintPenaltySeconds ?? 0);
+  const [photoPrompt, setPhotoPrompt] = useState(initial?.photoPrompt ?? '');
   // Name of the place chosen via search, shown back so the creator can see what
   // they picked; cleared as soon as they adjust the pin by hand.
   const [placeLabel, setPlaceLabel] = useState<string | null>(null);
@@ -216,6 +224,12 @@ export function CharacterEditorModal({
     setQuestions(initial?.questions ?? []);
     setSponsorBannerId(initial?.sponsorBannerId ?? null);
     setIsTreasure((initial?.isTreasure ?? initial?.isCongratulations) === true);
+    setChallengeType(initial?.challengeType ?? 'KEY_QUIZ');
+    setQrExpectedValue(initial?.qrExpectedValue ?? '');
+    setPoints(initial?.points ?? 100);
+    setHintPenaltyPoints(initial?.hintPenaltyPoints ?? 0);
+    setHintPenaltySeconds(initial?.hintPenaltySeconds ?? 0);
+    setPhotoPrompt(initial?.photoPrompt ?? '');
     setError(null);
   } else if (!open && wasOpen) {
     setWasOpen(false);
@@ -318,6 +332,16 @@ export function CharacterEditorModal({
       ...(finalQuestions.length > 0 ? { questions: finalQuestions } : {}),
       // Omitted when unchecked, so un-flagging clears the field entirely.
       ...(isTreasure ? { isTreasure: true } : {}),
+      challengeType,
+      ...(challengeType === 'QR_SCAN' && qrExpectedValue.trim()
+        ? { qrExpectedValue: qrExpectedValue.trim() }
+        : {}),
+      points: Math.max(0, Math.round(Number(points) || 0)),
+      hintPenaltyPoints: Math.max(0, Math.round(Number(hintPenaltyPoints) || 0)),
+      hintPenaltySeconds: Math.max(0, Math.round(Number(hintPenaltySeconds) || 0)),
+      ...(challengeType === 'PHOTO_PROOF' && photoPrompt.trim()
+        ? { photoPrompt: photoPrompt.trim() }
+        : {}),
     });
   };
 
@@ -835,6 +859,99 @@ export function CharacterEditorModal({
           screen, with the End-of-Hunt Announcement and the character chosen beside it. Tick one
           location only; if you tick none, the last location in the order is used instead.
         </p>
+      </div>
+
+      <div className="field">
+        <span className="fieldLabel">Challenge Type &amp; Scoring (optional)</span>
+        <div className="formRow">
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-challenge-type">
+              Stop Challenge
+            </label>
+            <select
+              id="char-challenge-type"
+              className="input"
+              value={challengeType}
+              onChange={(e) => setChallengeType(e.target.value as HuntChallengeType)}
+            >
+              <option value="KEY_QUIZ">Key + Quiz (default)</option>
+              <option value="QR_SCAN">QR Code Scan</option>
+              <option value="PHOTO_PROOF">Photo Proof (host approval)</option>
+            </select>
+          </div>
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-points">
+              Stop Points
+            </label>
+            <input
+              id="char-points"
+              className="input"
+              type="number"
+              min={0}
+              max={10000}
+              value={points}
+              onChange={(e) => setPoints(Number(e.target.value) || 0)}
+            />
+          </div>
+        </div>
+        {challengeType === 'QR_SCAN' && (
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-qr-value">
+              Expected QR Code Value
+            </label>
+            <input
+              id="char-qr-value"
+              className="input mono"
+              value={qrExpectedValue}
+              onChange={(e) => setQrExpectedValue(e.target.value)}
+              placeholder="EVENT-STOP-01"
+            />
+          </div>
+        )}
+        {challengeType === 'PHOTO_PROOF' && (
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-photo-prompt">
+              Photo Prompt for Teams
+            </label>
+            <input
+              id="char-photo-prompt"
+              className="input"
+              value={photoPrompt}
+              onChange={(e) => setPhotoPrompt(e.target.value)}
+              placeholder="Take a team selfie in front of the main archway."
+            />
+          </div>
+        )}
+        <div className="formRow">
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-hint-pts">
+              Hint Penalty (points)
+            </label>
+            <input
+              id="char-hint-pts"
+              className="input"
+              type="number"
+              min={0}
+              max={10000}
+              value={hintPenaltyPoints}
+              onChange={(e) => setHintPenaltyPoints(Number(e.target.value) || 0)}
+            />
+          </div>
+          <div className="field">
+            <label className="fieldLabel" htmlFor="char-hint-sec">
+              Hint Penalty (seconds)
+            </label>
+            <input
+              id="char-hint-sec"
+              className="input"
+              type="number"
+              min={0}
+              max={3600}
+              value={hintPenaltySeconds}
+              onChange={(e) => setHintPenaltySeconds(Number(e.target.value) || 0)}
+            />
+          </div>
+        </div>
       </div>
 
       {error && <div className="banner bannerWarn">{error}</div>}

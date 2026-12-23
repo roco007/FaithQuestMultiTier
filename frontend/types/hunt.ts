@@ -8,6 +8,9 @@
 /** Procedural 3D character archetypes rendered in the AR view. */
 export type HuntCharacterType = 'guardian' | 'angel' | 'monk' | 'flame' | 'oracle';
 
+/** Optional stop completion challenge type (defaults to `KEY_QUIZ`). */
+export type HuntChallengeType = 'KEY_QUIZ' | 'QR_SCAN' | 'PHOTO_PROOF';
+
 /** Answer format for a reveal question: typed short answer or multiple choice. */
 export type HuntQuestionType = 'text' | 'mcq';
 
@@ -124,6 +127,20 @@ export interface HuntCharacter {
    */
   isTreasure?: boolean;
   /**
+   * Optional stop challenge type (`KEY_QUIZ` default, `QR_SCAN`, or `PHOTO_PROOF`).
+   */
+  challengeType?: HuntChallengeType;
+  /** Expected QR code value when `challengeType` is `QR_SCAN`. */
+  qrExpectedValue?: string | null;
+  /** Points earned for clearing this stop (default 100). */
+  points?: number;
+  /** Optional point penalty applied once when unlocking this stop's hint. */
+  hintPenaltyPoints?: number;
+  /** Optional time penalty (seconds) applied once when unlocking this stop's hint. */
+  hintPenaltySeconds?: number;
+  /** Instructions shown to players when `challengeType` is `PHOTO_PROOF`. */
+  photoPrompt?: string | null;
+  /**
    * Legacy name of `isTreasure`, still read so hunts saved (or shared) before
    * the model was re-framed around locations keep playing. Never written.
    * @deprecated use `isTreasure`
@@ -213,6 +230,10 @@ export interface HuntProgress {
   teamName?: string;
   status: HuntStatus;
   completedAt?: string | null;
+  score?: number;
+  penaltySeconds?: number;
+  hintPenaltyPoints?: number;
+  usedHintNodeIds?: string[];
 }
 
 /** Draft used by the creator editor before an ID is assigned. */
