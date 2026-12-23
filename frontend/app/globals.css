@@ -1162,6 +1162,201 @@ select:focus-visible {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+}
+
+.charRow[draggable='true'] {
+  cursor: grab;
+}
+
+.charRow[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.charRowDragging {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.charRowDragOver {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px var(--amber), 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.charDragHandle {
+  flex-shrink: 0;
+  color: var(--text-dim);
+  display: grid;
+  place-items: center;
+  cursor: grab;
+}
+
+.charRow:hover .charDragHandle {
+  color: var(--text-muted);
+}
+
+/* --- Creator "Preview as Player" modal ---------------------------------- */
+
+.previewStopStrip {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.previewStopTab {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.previewStopTab:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+
+.previewStopTabActive {
+  background: var(--brand-primary-soft);
+  border-color: var(--brand-primary);
+  color: var(--text);
+}
+
+.previewPhoneFrame {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, #090d16 100%);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.previewBrandBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.previewBrandLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.previewBrandLogo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.previewMeetingCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid var(--border);
+}
+
+.previewAvatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  flex-shrink: 0;
+  background: var(--brand-primary-soft);
+  border: 1px solid var(--brand-primary);
+}
+
+.previewMeetingTitle {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.previewMeetingSubtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.previewBadgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.previewQuizCard {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.86);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.previewQuizPrompt {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.previewQuizOption {
+  width: 100%;
+  text-align: left;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.previewQuizOption:hover {
+  border-color: var(--brand-primary);
+}
+
+.previewQuizOptionSelected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+}
+
+.previewQuizOptionCorrect {
+  border-color: var(--green);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.previewFooterNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .charOrder {

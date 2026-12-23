@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, Suspense, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, Suspense, type ChangeEvent, type DragEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Plus, ChevronUp, ChevronDown, Trash2, Pencil, Rocket, Share2, Wand2, Copy, Link2, Download, Upload, Sparkles, LogIn } from 'lucide-react';
+import { Plus, ChevronUp, ChevronDown, Trash2, Pencil, Rocket, Share2, Wand2, Copy, Link2, Download, Upload, Sparkles, LogIn, GripVertical, Eye, AlertTriangle } from 'lucide-react';
 import { useHunt } from '../../context/HuntContext';
 import { useGame } from '../../context/GameContext';
 import { useAuth } from '../../context/AuthContext';
@@ -11,6 +11,7 @@ import type { HuntCharacter, HuntGame, HuntGameDraft } from '../../types/hunt';
 import type { CharacterAsset } from '../../services/characterAssets';
 import { loadCharacterAssets } from '../../services/characterAssets';
 import { CharacterEditorModal } from '../../components/CharacterEditorModal';
+import { StopPreviewModal } from '../../components/StopPreviewModal';
 import { Modal } from '../../components/Modal';
 import { buildGameJoinUrl, buildGameShareMessage, currentOrigin, getShareSubject } from '../../services/shareGame';
 import { ShareLink } from '../../components/ShareLink';
@@ -18,7 +19,27 @@ import { HuntPlayersPanel } from '../../components/HuntPlayersPanel';
 import { downloadHuntGame, parseHuntGameJson, buildHuntOrder, type ImportedHunt } from '../../services/huntFile';
 import { STARTER_HUNT_TEMPLATES, loadStarterTemplate } from '../../services/huntTemplates';
 import { normalizeHexColor, safeLogoUrl } from '../../utils/branding';
+import { isApiConfigured } from '../../lib/api/client';
+import { huntsApi } from '../../lib/api/hunts.api';
+import { localGameRepository } from '../../services/gameRepository';
+import { reorderStopsRemotely, serverIdFor } from '../../services/remoteGameRepository';
 import { triggerHaptic } from '../../utils/sound';
+
+/** True when `next` contains the exact same stop IDs as `prev` (pure reorder). */
+function hasSameStopSet(prev: HuntCharacter[], next: HuntCharacter[]): boolean {
+  if (prev.length !== next.length) return false;
+  const ids = new Set(prev.map((ch) => ch.id));
+  return next.every((ch) => ids.has(ch.id));
+}
+
+interface DestructiveWarningState {
+  addedCount: number;
+  removedCount: number;
+  totalJoined: number;
+  playingNow: number;
+  inProgress: number;
+  completed: number;
+}
 
 /** Character-type emoji, for the location list. */
 const GLYPHS: Record<HuntCharacter['characterType'], string> = {
@@ -85,6 +106,13 @@ function CreatorEditor() {
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [reordering, setReordering] = useState(false);
+  const [reorderStatus, setReorderStatus] = useState<string | null>(null);
+  const [destructiveWarning, setDestructiveWarning] = useState<DestructiveWarningState | null>(null);
   const [publishedGame, setPublishedGame] = useState<HuntGame | null>(null);
   /** Hunt loaded from an uploaded JSON file; feeds the draft's hunt number. */
   const [importedGame, setImportedGame] = useState<ImportedHunt | null>(null);
@@ -151,15 +179,96 @@ function CreatorEditor() {
     setEditingIndex(null);
   };
 
+  /**
+   * Persists a pure reorder without resetting player progress: calls
+   * `PATCH /api/v1/hunts/:huntId/stops/order` when editing a synced hunt whose
+   * stop set is unchanged, and mirrors the order into the local cache.
+   */
+  const persistReorder = async (nextRaw: HuntCharacter[]) => {
+    const next = renumber(nextRaw);
+    setCharacters(next);
+    if (!existing) return;
+
+    if (!hasSameStopSet(existing.characters, next)) {
+      setReorderStatus('Order updated in draft — press Save Changes to apply.');
+      return;
+    }
+
+    if (isApiConfigured() && existing.shareCode) {
+      setReordering(true);
+      setReorderStatus('Saving stop order…');
+      try {
+        const dto = await reorderStopsRemotely({ ...existing, characters: next });
+        if (dto) {
+          await localGameRepository.saveGame({
+            ...existing,
+            characters: next,
+            updatedAt: dto.updatedAt,
+          });
+          setReorderStatus('Stop order saved — participant progress and stop IDs preserved.');
+        } else {
+          await localGameRepository.saveGame({ ...existing, characters: next });
+          setReorderStatus('Order updated locally — press Save Changes to sync.');
+        }
+      } catch {
+        setReorderStatus('Could not sync stop order right now — kept locally.');
+      } finally {
+        setReordering(false);
+      }
+      return;
+    }
+
+    await localGameRepository.saveGame({ ...existing, characters: next });
+    setReorderStatus('Stop order saved on this device.');
+  };
+
   const handleMove = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= characters.length) return;
     triggerHaptic('light');
-    setCharacters((prev) => {
-      const target = index + direction;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      [next[index], next[target]] = [next[target], next[index]];
-      return renumber(next);
-    });
+    const next = [...characters];
+    [next[index], next[target]] = [next[target], next[index]];
+    void persistReorder(next);
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLDivElement>, index: number) => {
+    setDragIndex(index);
+    setDragOverIndex(index);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(index));
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>, index: number) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dragOverIndex !== index) {
+      setDragOverIndex(index);
+    }
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>, index: number) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null) && dragOverIndex === index) {
+      setDragOverIndex(null);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>, targetIndex: number) => {
+    event.preventDefault();
+    const rawFrom = dragIndex ?? Number(event.dataTransfer.getData('text/plain'));
+    setDragIndex(null);
+    setDragOverIndex(null);
+    if (!Number.isInteger(rawFrom) || rawFrom < 0 || rawFrom >= characters.length) return;
+    if (rawFrom === targetIndex) return;
+    triggerHaptic('light');
+    const next = [...characters];
+    const [moved] = next.splice(rawFrom, 1);
+    next.splice(targetIndex, 0, moved);
+    void persistReorder(next);
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+    setDragOverIndex(null);
   };
 
   const handleDeleteCharacter = (index: number) => {
@@ -239,6 +348,48 @@ function CreatorEditor() {
     }
   };
 
+  const executePublish = async () => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    setDestructiveWarning(null);
+    try {
+      const draft: HuntGameDraft = {
+        // Edit mode keeps its number; an imported file keeps the number it
+        // carries (free → adopted, taken → replaces the local copy via the
+        // repository's upsert); a brand-new hunt gets the next free number.
+        id: existing?.id ?? importedGame?.id,
+        createdAt: importedGame?.createdAt,
+        title,
+        description,
+        creatorName,
+        endAnnouncement,
+        endCharacterAssetId,
+        brandName: brandName.trim() || null,
+        logoUrl: safeLogoUrl(logoUrl),
+        primaryColor: normalizeHexColor(primaryColor),
+        hidePlatformWatermark,
+        characters,
+      };
+      triggerHaptic('success');
+      const game = await createGame(draft);
+      setPublishedGame(game);
+      setReorderStatus(null);
+      // First publish: claim the edit URL so another Save updates this hunt
+      // instead of allocating a duplicate number. The JSON file is exported
+      // on demand from the share sheet's "Download JSON" button — never
+      // automatically.
+      if (!existing) {
+        router.replace(`/creator?id=${game.id}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the game.');
+      triggerHaptic('error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handlePublish = async () => {
     if (saving) return;
     if (!title.trim()) {
@@ -266,43 +417,38 @@ function CreatorEditor() {
       return;
     }
 
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const draft: HuntGameDraft = {
-        // Edit mode keeps its number; an imported file keeps the number it
-        // carries (free → adopted, taken → replaces the local copy via the
-        // repository's upsert); a brand-new hunt gets the next free number.
-        id: existing?.id ?? importedGame?.id,
-        createdAt: importedGame?.createdAt,
-        title,
-        description,
-        creatorName,
-        endAnnouncement,
-        endCharacterAssetId,
-        brandName: brandName.trim() || null,
-        logoUrl: safeLogoUrl(logoUrl),
-        primaryColor: normalizeHexColor(primaryColor),
-        hidePlatformWatermark,
-        characters,
-      };
-      triggerHaptic('success');
-      const game = await createGame(draft);
-      setPublishedGame(game);
-      // First publish: claim the edit URL so another Save updates this hunt
-      // instead of allocating a duplicate number. The JSON file is exported
-      // on demand from the share sheet's "Download JSON" button — never
-      // automatically.
-      if (!existing) {
-        router.replace(`/creator?id=${game.id}`);
+    // Warn before replacing stops on a published hunt with active/joined players
+    // (PATCH /hunts/:id with `stops` clears checkpoints and resets live rounds).
+    if (existing && existing.shareCode && isApiConfigured()) {
+      const prevIds = new Set(existing.characters.map((ch) => ch.id));
+      const nextIds = new Set(characters.map((ch) => ch.id));
+      const addedCount = characters.filter((ch) => !prevIds.has(ch.id)).length;
+      const removedCount = existing.characters.filter((ch) => !nextIds.has(ch.id)).length;
+
+      if (addedCount > 0 || removedCount > 0) {
+        try {
+          const serverId = await serverIdFor(existing.id);
+          const report = await huntsApi.players(serverId, { page: 1, limit: 1 });
+          const { totalJoined, playingNow, inProgress, completed } = report.summary;
+          if (playingNow > 0 || inProgress > 0 || totalJoined > 0) {
+            setDestructiveWarning({
+              addedCount,
+              removedCount,
+              totalJoined,
+              playingNow,
+              inProgress,
+              completed,
+            });
+            triggerHaptic('warning');
+            return;
+          }
+        } catch (err) {
+          console.warn('[creator] could not check live players before save:', err);
+        }
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the game.');
-      triggerHaptic('error');
-    } finally {
-      setSaving(false);
     }
+
+    await executePublish();
   };
 
   /**
@@ -668,17 +814,32 @@ function CreatorEditor() {
         <h2 className="sectionLabel" style={{ marginBottom: 0 }}>
           Location Route ({characters.length})
         </h2>
-        <button
-          type="button"
-          className="btnGhost"
-          onClick={() => {
-            setEditingIndex(null);
-            setEditorOpen(true);
-          }}
-        >
-          <Plus size={15} />
-          Add Location
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {characters.length > 0 && (
+            <button
+              type="button"
+              className="btnGhost"
+              onClick={() => {
+                setPreviewIndex(0);
+                setPreviewOpen(true);
+              }}
+            >
+              <Eye size={15} />
+              Preview as Player
+            </button>
+          )}
+          <button
+            type="button"
+            className="btnGhost"
+            onClick={() => {
+              setEditingIndex(null);
+              setEditorOpen(true);
+            }}
+          >
+            <Plus size={15} />
+            Add Location
+          </button>
+        </div>
       </div>
 
       {/* Say which order a publish will deal, so the end of the hunt is never a
@@ -698,9 +859,18 @@ function CreatorEditor() {
               &ldquo;This is the treasure location&rdquo; to fix the ending yourself.
             </>
           )}{' '}
-          Every press of Publish / Save Changes deals a new order, and the share link below carries
-          that one.
+          {existing
+            ? 'Drag stops to reorder without resetting live player progress.'
+            : 'Drag stops to reorder your route.'}
         </p>
+      )}
+      {reorderStatus && (
+        <div
+          className="banner bannerInfo"
+          style={{ margin: '0 0 10px', opacity: reordering ? 0.85 : 1 }}
+        >
+          {reorderStatus}
+        </div>
       )}
 
       {characters.length === 0 ? (
@@ -725,7 +895,31 @@ function CreatorEditor() {
       ) : (
         <div className="charList">
           {characters.map((character, index) => (
-            <div key={character.id} className="card charRow">
+            <div
+              key={character.id}
+              draggable={characters.length > 1 && !reordering}
+              onDragStart={(e) => handleDragStart(e, index)}
+              onDragOver={(e) => handleDragOver(e, index)}
+              onDragLeave={(e) => handleDragLeave(e, index)}
+              onDrop={(e) => handleDrop(e, index)}
+              onDragEnd={handleDragEnd}
+              className={`card charRow${
+                dragIndex === index ? ' charRowDragging' : ''
+              }${
+                dragOverIndex === index && dragIndex !== null && dragIndex !== index
+                  ? ' charRowDragOver'
+                  : ''
+              }`}
+            >
+              {characters.length > 1 && (
+                <span
+                  className="charDragHandle"
+                  title="Drag to reorder"
+                  aria-hidden="true"
+                >
+                  <GripVertical size={15} />
+                </span>
+              )}
               <span className="charOrder">{index + 1}</span>
               <span className="charGlyph" aria-hidden="true">
                 {GLYPHS[character.characterType]}
@@ -770,8 +964,20 @@ function CreatorEditor() {
                 <button
                   type="button"
                   className="iconBtn"
+                  aria-label={`Preview ${character.name} as player`}
+                  title="Preview as player"
+                  onClick={() => {
+                    setPreviewIndex(index);
+                    setPreviewOpen(true);
+                  }}
+                >
+                  <Eye size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="iconBtn"
                   aria-label="Move earlier"
-                  disabled={index === 0}
+                  disabled={index === 0 || reordering}
                   onClick={() => handleMove(index, -1)}
                 >
                   <ChevronUp size={15} />
@@ -780,7 +986,7 @@ function CreatorEditor() {
                   type="button"
                   className="iconBtn"
                   aria-label="Move later"
-                  disabled={index === characters.length - 1}
+                  disabled={index === characters.length - 1 || reordering}
                   onClick={() => handleMove(index, 1)}
                 >
                   <ChevronDown size={15} />
@@ -830,6 +1036,116 @@ function CreatorEditor() {
         }}
         onSave={handleSaveCharacter}
       />
+
+      {/* Compact "Preview as Player" modal for any stop. */}
+      <StopPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        characters={characters}
+        initialIndex={previewIndex}
+        characterAssets={endCharacterAssets}
+        branding={{
+          brandName: brandName.trim() || null,
+          logoUrl: logoUrl.trim() || null,
+          primaryColor: primaryColor.trim() || null,
+          hidePlatformWatermark,
+        }}
+        endAnnouncement={endAnnouncement}
+      />
+
+      {/* Confirmation warning before destructive stop additions/removals on live hunts. */}
+      <Modal
+        open={destructiveWarning !== null}
+        onClose={() => setDestructiveWarning(null)}
+        title="Reset Live Player Progress?"
+        icon={<AlertTriangle size={18} />}
+        accentColor="var(--red)"
+      >
+        {destructiveWarning && (
+          <>
+            <div className="banner bannerWarn" style={{ marginBottom: 14 }}>
+              Adding or removing stops on a published hunt replaces the stop list and{' '}
+              <strong>resets progress for all joined players</strong> (discovered stops,
+              checkpoints, completion status, and pinned routes).
+            </div>
+            <p className="shareLead" style={{ marginBottom: 12 }}>
+              Changes detected:{' '}
+              <strong>
+                {[
+                  destructiveWarning.addedCount > 0
+                    ? `+${destructiveWarning.addedCount} added`
+                    : null,
+                  destructiveWarning.removedCount > 0
+                    ? `-${destructiveWarning.removedCount} removed`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </strong>
+              .
+            </p>
+            <div
+              className="card"
+              style={{
+                padding: '12px 14px',
+                marginBottom: 16,
+                background: 'var(--surface-2)',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+                gap: 10,
+                textAlign: 'center',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--amber-light)' }}>
+                  {destructiveWarning.playingNow}
+                </div>
+                <div className="fieldHelp" style={{ margin: 0 }}>Playing now</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--sky)' }}>
+                  {destructiveWarning.inProgress}
+                </div>
+                <div className="fieldHelp" style={{ margin: 0 }}>In progress</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--green)' }}>
+                  {destructiveWarning.completed}
+                </div>
+                <div className="fieldHelp" style={{ margin: 0 }}>Completed</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--text)' }}>
+                  {destructiveWarning.totalJoined}
+                </div>
+                <div className="fieldHelp" style={{ margin: 0 }}>Total joined</div>
+              </div>
+            </div>
+            <p className="fieldHelp" style={{ marginBottom: 16 }}>
+              Tip: If you only wanted to change stop order, drag stops in the list instead —
+              reordering uses the non-destructive order API and keeps every player&apos;s progress.
+            </p>
+            <div className="modalActions">
+              <button
+                type="button"
+                className="btnGhost"
+                onClick={() => setDestructiveWarning(null)}
+              >
+                Cancel &amp; Keep Progress
+              </button>
+              <button
+                type="button"
+                className="btnPrimary"
+                style={{ background: 'var(--red)', color: '#fff' }}
+                onClick={() => void executePublish()}
+                disabled={saving}
+              >
+                {saving ? 'Saving…' : 'Save & Reset Progress'}
+              </button>
+            </div>
+          </>
+        )}
+      </Modal>
 
       {/* Post-publish share sheet. */}
       <Modal
