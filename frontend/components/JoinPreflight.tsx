@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Camera,
   Check,
@@ -358,7 +359,30 @@ export function JoinPreflight({ onJoin, onCancel, joining }: JoinPreflightProps)
         </div>
       )}
 
-      <div className="shareActions" style={{ marginTop: 16 }}>
+      <div
+        role="note"
+        style={{
+          marginTop: 12,
+          padding: '10px 12px',
+          borderRadius: 10,
+          background: 'rgba(148, 163, 184, 0.08)',
+          border: '1px solid var(--border-subtle)',
+          fontSize: 12,
+          lineHeight: 1.5,
+          color: 'var(--text-muted)',
+        }}
+      >
+        <strong style={{ color: 'var(--text)' }}>Live location notice:</strong> While this hunt is
+        active and open, your last-known GPS position is shared every few seconds{' '}
+        <strong>only with the hunt organizer</strong> — no location trail history is stored, and
+        sharing stops when the hunt ends or you close the page.{' '}
+        <Link href="/privacy" style={{ color: 'var(--sky)', textDecoration: 'underline' }}>
+          Privacy notice
+        </Link>
+        .
+      </div>
+
+      <div className="shareActions" style={{ marginTop: 14 }}>
         <button
           type="button"
           className="btnAmber"

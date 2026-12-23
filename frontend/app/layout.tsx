@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 // Leaflet's base stylesheet is required for pane positioning and tile transforms.
 // It must be imported here (module-scope CSS) — not inside the dynamic import in
@@ -65,6 +66,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <TopNav />
             <SecureContextBanner />
             <main className="appMain">{children}</main>
+            <footer
+              style={{
+                borderTop: "1px solid var(--border-subtle)",
+                padding: "14px 24px",
+                textAlign: "center",
+                fontSize: 12,
+                color: "var(--text-dim)",
+              }}
+            >
+              <Link href="/privacy" style={{ color: "var(--text-muted)", textDecoration: "underline" }}>
+                Privacy Notice
+              </Link>
+            </footer>
           </div>
         </Providers>
       </body>

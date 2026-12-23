@@ -386,6 +386,15 @@ export default function GamesPage() {
             {joinError}
           </div>
         )}
+
+        <p style={{ marginTop: 10, fontSize: 12, lineHeight: 1.5, color: 'var(--text-muted)' }}>
+          While playing, your last-known GPS position is visible only to the hunt organizer (no
+          trail history stored).{' '}
+          <Link href="/privacy" style={{ color: 'var(--sky)', textDecoration: 'underline' }}>
+            Privacy notice
+          </Link>
+          .
+        </p>
       </div>
 
       {/* --- Active hunt -------------------------------------------------- */}

@@ -381,11 +381,12 @@ export function toHuntPlayerDto(
     currentStopName: currentNodeId ? (stops.get(currentNodeId)?.title ?? null) : null,
     currentRoutePosition: currentNodeId === null ? null : nextRouteIndex + 1,
 
-    // A position is surfaced only for a participant who consented to sharing it.
-    // The three nulls are all enforced here in one place rather than in the UI,
-    // so there is no path by which an unshared or missing fix reaches a creator:
-    // no consent, no fix, or no timestamp alongside it (a half-written slot is
-    // not a position and is treated as none).
+    // Location sharing is active for the duration of a round (disclosed in
+    // JoinPreflight before joining — there is no per-player toggle column).
+    // Only the single latest overwritten fix is stored (no trail history). The
+    // three nulls are enforced together so a half-written slot never reaches the
+    // organizer: missing coordinates or a missing server timestamp are treated
+    // as no position.
     latitude: sharedFix.latitude,
     longitude: sharedFix.longitude,
     locationAt: sharedFix.locationAt ? sharedFix.locationAt.toISOString() : null,
