@@ -129,22 +129,49 @@ function videoMime(path: string): string {
 }
 
 /**
- * Picks the first video source the browser reports it can play — typically the
- * VP9 `.webm` everywhere except iOS Safari, which falls through to the HEVC
- * `.mov`/`.mp4` twin named in `fallbackSrc`.
+ * True on iOS/iPadOS (all browsers use WebKit) and macOS Safari.
+ *
+ * Safari reports `maybe` for `video/webm`, yet cannot render VP9 alpha inside a
+ * WebGL `VideoTexture`. Preferring the HEVC-with-alpha `.mov`/`.mp4` twin on
+ * Apple WebKit prevents opaque black boxes while keeping VP9 `.webm` on Chrome,
+ * Edge, and Firefox.
  */
-function pickVideoSource(asset: CharacterAsset, video: HTMLVideoElement): string {
-  if (asset.fallbackSrc) {
-    const candidates = [asset.src, asset.fallbackSrc];
-    for (const candidate of candidates) {
-      try {
-        if (video.canPlayType(videoMime(candidate)) !== '') return candidate;
-      } catch {
-        /* ignore and keep scanning */
-      }
+function isAppleSafariOrIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIOS =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) return true;
+  return /Safari/.test(ua) && !/Chrome|Chromium|Edg|CriOS|FxiOS|OPR/.test(ua);
+}
+
+/**
+ * Returns candidate video URLs in preference order: HEVC `.mov`/`.mp4` first on
+ * iOS/iPadOS/macOS Safari, VP9 `.webm` first everywhere else.
+ */
+function getVideoCandidates(asset: CharacterAsset, video: HTMLVideoElement): string[] {
+  if (!asset.fallbackSrc) return [asset.src];
+  const supportsAppleHevc = (() => {
+    try {
+      return (
+        video.canPlayType('video/quicktime') !== '' ||
+        video.canPlayType('video/mp4; codecs="hvc1"') !== ''
+      );
+    } catch {
+      return false;
     }
-  }
-  return asset.src;
+  })();
+  const preferFallback = isAppleSafariOrIOS() && supportsAppleHevc;
+  const ordered = preferFallback ? [asset.fallbackSrc, asset.src] : [asset.src, asset.fallbackSrc];
+  const playable = ordered.filter(candidate => {
+    try {
+      return video.canPlayType(videoMime(candidate)) !== '';
+    } catch {
+      return false;
+    }
+  });
+  return playable.length > 0 ? playable : ordered;
 }
 
 /**
@@ -173,25 +200,33 @@ async function createVideoAsset(asset: CharacterAsset): Promise<ARCharacterInsta
   video.setAttribute('webkit-playsinline', '');
   video.preload = 'auto';
   video.crossOrigin = 'anonymous';
-  video.src = pickVideoSource(asset, video);
 
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      video.removeEventListener('canplay', onCanPlay);
-      video.removeEventListener('error', onError);
-    };
-    const onCanPlay = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = () => {
-      cleanup();
-      reject(new Error(`Could not load cutout video “${asset.src}”.`));
-    };
-    video.addEventListener('canplay', onCanPlay);
-    video.addEventListener('error', onError);
-    video.load();
-  });
+  const candidates = getVideoCandidates(asset, video);
+  let loaded = false;
+  for (const candidate of candidates) {
+    video.src = candidate;
+    loaded = await new Promise<boolean>(resolve => {
+      const cleanup = () => {
+        video.removeEventListener('canplay', onCanPlay);
+        video.removeEventListener('error', onError);
+      };
+      const onCanPlay = () => {
+        cleanup();
+        resolve(true);
+      };
+      const onError = () => {
+        cleanup();
+        resolve(false);
+      };
+      video.addEventListener('canplay', onCanPlay);
+      video.addEventListener('error', onError);
+      video.load();
+    });
+    if (loaded) break;
+  }
+  if (!loaded) {
+    throw new Error(`Could not load cutout video “${asset.src}”.`);
+  }
 
   // Hold the first frame: the AR layer plays only once the key is accepted.
   video.pause();
