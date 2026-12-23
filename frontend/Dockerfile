@@ -1,7 +1,7 @@
 # ── FaithQuest frontend (Next.js 16 standalone) ──────────────────────────────
 # Multi-stage build: full install + `next build` in the builder, then the
 # minimal standalone server (`output: 'standalone'` must be enabled in
-# next.config.ts for `.next/standalone/server.js` to exist).
+# next.config.mjs for `.next/standalone/server.js` to exist).
 FROM node:22-alpine AS builder
 WORKDIR /app
 

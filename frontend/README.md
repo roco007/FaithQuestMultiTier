@@ -609,7 +609,7 @@ that is what makes the origin trusted on every device.
 
 Next.js also blocks cross-origin requests to dev-only assets (HMR, client
 chunks) unless the hostname is listed in `allowedDevOrigins`; that is why
-`next.config.ts` pre-allows LAN addresses (`192.168.*.*`) and
+`next.config.mjs` pre-allows LAN addresses (`192.168.*.*`) and
 `*.trycloudflare.com`. A phone opening the LAN IP without it gets a stale page
 that never picks up edits. **Restart `npm run dev` / `npm run dev:tunnel` after
 changing that list** — the option is read once at startup.
