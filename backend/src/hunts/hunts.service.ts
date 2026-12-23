@@ -12,11 +12,13 @@ import {
   isSeenRecently,
   toHuntDto,
   toHuntPlayerDto,
+  toHuntPreviewDto,
   toHuntProgressDto,
   type HuntDto,
   type HuntJoinDto,
   type HuntPlayerDto,
   type HuntPlayersDto,
+  type HuntPreviewDto,
   type HuntProgressDto,
   type StopIndex,
 } from './hunt.mapper.js';
@@ -972,6 +974,18 @@ export class HuntsService {
       'CONFLICT',
       'Could not allocate a hunt code — please try again.',
     );
+  }
+
+  /** Sanitized public preview of a published hunt (safe for OG / link-preview bots). */
+  async findPreviewByShareCode(code: string): Promise<HuntPreviewDto> {
+    const hunt = await this.prisma.hunt.findUnique({
+      where: { shareCode: code.trim().toUpperCase() },
+      include: HUNT_INCLUDE,
+    });
+    if (!hunt || (hunt.status !== 'PUBLISHED' && hunt.status !== 'ACTIVE')) {
+      throw ApiException.notFound('NOT_FOUND', 'No published hunt matches that code.');
+    }
+    return toHuntPreviewDto(hunt);
   }
 
   /** Preview a published hunt by its 6-character share code (public/unauthenticated). */

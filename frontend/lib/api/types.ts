@@ -205,6 +205,20 @@ export interface HuntDto {
   status: string;
 }
 
+/**
+ * Sanitized public preview returned by `GET /hunts/by-code/:code/preview`.
+ * Used for OpenGraph/social link metadata — contains no keys, answers, or coordinates.
+ */
+export interface HuntPreviewDto {
+  id: string;
+  title: string;
+  description: string;
+  creatorName: string;
+  shareCode: string;
+  status: string;
+  stopCount: number;
+}
+
 /** Per-player round state — matches the frontend `HuntProgress` contract. */
 export interface HuntProgressDto {
   gameId: string;

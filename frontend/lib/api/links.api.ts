@@ -1,5 +1,5 @@
 import { API_PREFIX, apiRequest, getServerApiBaseUrl, isApiConfigured } from './client';
-import type { ShortLinkDto } from './types';
+import type { HuntPreviewDto, ShortLinkDto } from './types';
 
 /**
  * Asks the backend for a short code standing in for `target`.
@@ -42,6 +42,42 @@ export async function resolveShortLink(code: string): Promise<string | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<ShortLinkDto>;
     return typeof data.target === 'string' && data.target.startsWith('/') ? data.target : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Extracts a 6-character hunt share code from a short-link target like `/games#join=B2XN7D`. */
+export function extractJoinShareCode(target: string | null): string | null {
+  if (!target) return null;
+  const match = target.match(/#join=([A-Za-z0-9]{6})(?:&|$)/);
+  return match ? match[1].toUpperCase() : null;
+}
+
+/**
+ * Server-side sanitized preview lookup behind `/g/[code]` metadata and OG cards.
+ * Only calls `/hunts/by-code/:code/preview`, which never returns keys or answers.
+ */
+export async function fetchHuntPreview(shareCode: string): Promise<HuntPreviewDto | null> {
+  const base = getServerApiBaseUrl();
+  if (!base || !/^[A-Za-z0-9]{6}$/.test(shareCode)) return null;
+  try {
+    const res = await fetch(
+      `${base}${API_PREFIX}/hunts/by-code/${encodeURIComponent(shareCode.toUpperCase())}/preview`,
+      { cache: 'no-store' },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<HuntPreviewDto>;
+    if (typeof data.title !== 'string' || typeof data.stopCount !== 'number') return null;
+    return {
+      id: typeof data.id === 'string' ? data.id : '',
+      title: data.title,
+      description: typeof data.description === 'string' ? data.description : '',
+      creatorName: typeof data.creatorName === 'string' ? data.creatorName : 'FaithQuest',
+      shareCode: typeof data.shareCode === 'string' ? data.shareCode : shareCode.toUpperCase(),
+      status: typeof data.status === 'string' ? data.status : 'PUBLISHED',
+      stopCount: data.stopCount,
+    };
   } catch {
     return null;
   }

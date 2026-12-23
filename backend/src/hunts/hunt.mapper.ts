@@ -45,6 +45,34 @@ export interface HuntDto {
   status: string;
 }
 
+/**
+ * Public, sanitized hunt preview for share-link metadata and OG cards.
+ *
+ * Deliberately excludes discovery keys, clues, quiz questions/answers, and GPS
+ * coordinates so unauthenticated link-preview crawlers can never read secrets.
+ */
+export interface HuntPreviewDto {
+  id: string;
+  title: string;
+  description: string;
+  creatorName: string;
+  shareCode: string;
+  status: string;
+  stopCount: number;
+}
+
+export function toHuntPreviewDto(hunt: HuntWithStops): HuntPreviewDto {
+  return {
+    id: hunt.id,
+    title: hunt.title,
+    description: hunt.description ?? '',
+    creatorName: hunt.creator.displayName ?? hunt.creator.username,
+    shareCode: hunt.shareCode,
+    status: hunt.status,
+    stopCount: hunt.nodes.length,
+  };
+}
+
 export interface HuntProgressDto {
   gameId: string;
   joinedAt: string;

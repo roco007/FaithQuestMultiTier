@@ -66,6 +66,15 @@ export class HuntsController {
     return this.hunts.join(user, dto);
   }
 
+  @Get('by-code/:code/preview')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'Sanitized public preview of a published hunt (no keys, clues, answers, or coordinates)',
+  })
+  findPreviewByShareCode(@Param('code') code: string) {
+    return this.hunts.findPreviewByShareCode(code);
+  }
+
   @Get('by-code/:code')
   @OptionalAuth()
   @ApiOperation({ summary: 'Preview a published hunt by its 6-character share code (public)' })

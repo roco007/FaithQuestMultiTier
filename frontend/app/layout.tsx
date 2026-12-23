@@ -20,10 +20,31 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "https://faith-quest-multi-tier.vercel.app");
+
+const DEFAULT_TITLE = "FaithQuest — Web";
+const DEFAULT_DESCRIPTION =
+  "A location-based scripture scavenger hunt. Explore real landmarks, solve ancient puzzles, and grow in the faith.";
+
 export const metadata: Metadata = {
-  title: "FaithQuest — Web",
-  description:
-    "A location-based scripture scavenger hunt. Explore real landmarks, solve ancient puzzles, and grow in the faith.",
+  metadataBase: new URL(SITE_URL),
+  title: DEFAULT_TITLE,
+  description: DEFAULT_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "FaithQuest",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
 };
 
 // Viewport must be a separate export: Next ignores `viewport` inside
