@@ -492,17 +492,25 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
           // The same token identifies the guest on the gate call as on join.
           ...(joined.guestToken ? { guestToken: joined.guestToken } : {}),
         });
-        await localGameRepository.saveProgress({
-          gameId: progress.gameId,
-          joinedAt: updated.joinedAt,
-          discoveredCharacterIds: toLocalIds(updated.discoveredCharacterIds, entry),
-          ...(updated.route && updated.route.length > 0
-            ? { route: toLocalIds(updated.route, entry) }
-            : {}),
-          ...(progress.teamName ? { teamName: progress.teamName } : {}),
-          status: updated.status,
-          completedAt: updated.completedAt ?? null,
-        });
+        const serverLocalIds = toLocalIds(updated.discoveredCharacterIds, entry);
+        const existingLocal = await localGameRepository.getProgress(progress.gameId);
+        // Never overwrite newer local discoveries written while this sync was in flight.
+        if (
+          !existingLocal ||
+          existingLocal.discoveredCharacterIds.length <= serverLocalIds.length
+        ) {
+          await localGameRepository.saveProgress({
+            gameId: progress.gameId,
+            joinedAt: updated.joinedAt,
+            discoveredCharacterIds: serverLocalIds,
+            ...(updated.route && updated.route.length > 0
+              ? { route: toLocalIds(updated.route, entry) }
+              : {}),
+            ...(progress.teamName ? { teamName: progress.teamName } : {}),
+            status: updated.status,
+            completedAt: updated.completedAt ?? null,
+          });
+        }
       } catch (err) {
         console.warn('[hunts] server discovery skipped:', err);
         break;
@@ -511,6 +519,23 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
   } catch (err) {
     console.warn('[hunts] progress shadow sync skipped:', err);
   }
+}
+
+/**
+ * Serialises background `shadowSync` runs per hunt so fast consecutive answers
+ * never race each other on `/join` or `/discover`, while keeping the UI instant.
+ */
+const shadowSyncQueue = new Map<string, Promise<void>>();
+
+function queueShadowSync(progress: HuntProgress): void {
+  const prev = shadowSyncQueue.get(progress.gameId) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(() => shadowSync(progress));
+  shadowSyncQueue.set(progress.gameId, next);
+  void next.finally(() => {
+    if (shadowSyncQueue.get(progress.gameId) === next) {
+      shadowSyncQueue.delete(progress.gameId);
+    }
+  });
 }
 
 /**
@@ -622,7 +647,7 @@ export const remoteGameRepository: GameRepository = {
 
   async saveProgress(progress) {
     await localGameRepository.saveProgress(progress);
-    await shadowSync(progress);
+    queueShadowSync(progress);
   },
 
   async getProgress(gameId) {
