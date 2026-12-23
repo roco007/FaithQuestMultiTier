@@ -89,7 +89,10 @@ export class ApiNotConfiguredError extends Error {
   }
 }
 
-interface RequestOptions {
+/** Default timeout for every API call so spotty mobile networks fail cleanly. */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
+
+export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
@@ -99,23 +102,110 @@ interface RequestOptions {
    * wrong password must surface as 401, not trigger a refresh of another session.
    */
   refreshOn401?: boolean;
+  /**
+   * Per-request timeout in milliseconds (defaults to `DEFAULT_REQUEST_TIMEOUT_MS`).
+   * Pass `0` or `Infinity` to disable the timeout for a specific call.
+   */
+  timeoutMs?: number;
+  /** Optional caller-owned AbortSignal to cancel the request externally. */
+  signal?: AbortSignal;
 }
 
-/** Rotates the stored token pair; `null` when refresh is impossible or rejected. */
-async function refreshSession(): Promise<boolean> {
-  if (!isApiConfigured()) return false;
+/** Runs `fetch` under a combined timeout + caller `AbortSignal`, mapping failures to `ApiError`. */
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
+  if (externalSignal?.aborted) {
+    throw new ApiError(0, 'REQUEST_ABORTED', 'Request was cancelled.');
+  }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  let abortedByCaller = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const onExternalAbort = () => {
+    abortedByCaller = true;
+    controller.abort();
+  };
+
+  if (externalSignal) {
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (timedOut) {
+      throw new ApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'Request timed out — please check your connection and try again.',
+      );
+    }
+    if (abortedByCaller || (err instanceof Error && err.name === 'AbortError' && externalSignal?.aborted)) {
+      throw new ApiError(0, 'REQUEST_ABORTED', 'Request was cancelled.');
+    }
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'Request timed out — please check your connection and try again.',
+      );
+    }
+    throw new ApiError(
+      0,
+      'NETWORK_ERROR',
+      'Could not reach the server — check your connection and try again.',
+    );
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+type RefreshResult = 'refreshed' | 'rejected' | 'unavailable';
+
+/**
+ * Rotates the stored token pair.
+ * Distinguishes a rejected refresh token (`rejected`) from a transient network
+ * or server outage (`unavailable`) so a spotty cell tower never logs a player out.
+ */
+async function refreshSession(timeoutMs: number): Promise<RefreshResult> {
+  if (!isApiConfigured()) return 'unavailable';
   const base = getApiBaseUrl();
   const session = await readSession();
-  if (!session) return false;
+  if (!session) return 'rejected';
   // Relative by default — the proxy forwards it, exactly as `apiRequest` does.
   const url = `${base}${API_PREFIX}/auth/refresh`;
+  const effectiveTimeout =
+    timeoutMs > 0 && Number.isFinite(timeoutMs)
+      ? Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)
+      : DEFAULT_REQUEST_TIMEOUT_MS;
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    });
-    if (!res.ok) return false;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      },
+      effectiveTimeout,
+    );
+    if (res.status === 401 || res.status === 403) return 'rejected';
+    if (!res.ok) return 'unavailable';
     const data = (await res.json()) as AuthResponse;
     await writeSession({
       accessToken: data.accessToken,
@@ -123,9 +213,9 @@ async function refreshSession(): Promise<boolean> {
       expiresAt: Date.now() + data.expiresIn * 1000,
       user: data.user ?? session.user,
     });
-    return true;
+    return 'refreshed';
   } catch {
-    return false;
+    return 'unavailable';
   }
 }
 
@@ -151,8 +241,9 @@ async function toApiError(res: Response): Promise<ApiError> {
  * The single place the frontend talks to the backend.
  *
  * Responsibilities: base URL + `/api/v1` prefix, JSON serialisation, attaching
- * the stored access token, one transparent refresh-and-retry on 401, and
- * unwrapping the unified error envelope into a typed `ApiError`.
+ * the stored access token, default AbortController timeout, clean network/timeout
+ * `ApiError` mapping, one transparent refresh-and-retry on 401, and unwrapping
+ * the unified error envelope into a typed `ApiError`.
  * Components never call `fetch` directly (plan §2).
  */
 export async function apiRequest<T>(
@@ -161,7 +252,14 @@ export async function apiRequest<T>(
 ): Promise<T> {
   if (!isApiConfigured()) throw new ApiNotConfiguredError();
 
-  const { method = 'GET', body, query, refreshOn401 = true } = options;
+  const {
+    method = 'GET',
+    body,
+    query,
+    refreshOn401 = true,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    signal,
+  } = options;
   const url = buildApiUrl(path, query);
 
   const send = async (): Promise<Response> => {
@@ -169,18 +267,24 @@ export async function apiRequest<T>(
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (session) headers['authorization'] = `Bearer ${session.accessToken}`;
-    return fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    return fetchWithTimeout(
+      url,
+      {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      timeoutMs,
+      signal,
+    );
   };
 
   let res = await send();
   if (res.status === 401 && refreshOn401) {
-    if (await refreshSession()) {
+    const refreshResult = await refreshSession(timeoutMs);
+    if (refreshResult === 'refreshed') {
       res = await send(); // second attempt picks the rotated token up
-    } else {
+    } else if (refreshResult === 'rejected') {
       await clearSession(); // stale/revoked session — next caller sees "signed out"
     }
   }

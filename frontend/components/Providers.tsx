@@ -7,6 +7,7 @@ import { GameProvider } from '../context/GameContext';
 import { HuntProvider } from '../context/HuntContext';
 import { LocationProvider } from '../context/LocationContext';
 import { installGlobalErrorHandlers } from '../lib/observability/sentry';
+import { installProgressSyncListeners } from '../services/remoteGameRepository';
 
 /**
  * Client boundary for every context-driven screen.
@@ -20,6 +21,7 @@ import { installGlobalErrorHandlers } from '../lib/observability/sentry';
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     installGlobalErrorHandlers();
+    installProgressSyncListeners();
   }, []);
 
   return (

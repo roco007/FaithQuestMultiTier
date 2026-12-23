@@ -1,4 +1,4 @@
-import { isApiConfigured } from '@/lib/api/client';
+import { ApiError, isApiConfigured } from '@/lib/api/client';
 import { huntsApi } from '@/lib/api/hunts.api';
 import type {
   CreateHuntInput,
@@ -403,23 +403,149 @@ export async function reorderStopsRemotely(game: HuntGame): Promise<HuntDto | nu
 }
 
 // ---------------------------------------------------------------------------
-// Progress shadow sync
+// Progress shadow sync + persistent offline retry queue
 // ---------------------------------------------------------------------------
 
+const PENDING_PROGRESS_SYNC_KEY = '@faithquest:pending_progress_sync';
+const RETRY_BASE_DELAY_MS = 3_000;
+const RETRY_MAX_DELAY_MS = 60_000;
+const MAX_AUTO_RETRIES = 10;
+
+interface PendingSyncEntry {
+  gameId: string;
+  queuedAt: string;
+  attempts: number;
+  lastError?: string;
+}
+
+type PendingSyncMap = Record<string, PendingSyncEntry>;
+type ShadowSyncOutcome = 'synced' | 'retry' | 'drop';
+
+let pendingMapLock: Promise<void> = Promise.resolve();
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let syncListenersInstalled = false;
+
+/** Serialises read-modify-write updates to the persisted pending queue. */
+function withPendingMap<T>(fn: (map: PendingSyncMap) => T | Promise<T>): Promise<T> {
+  const run = pendingMapLock.then(async () => {
+    let map: PendingSyncMap = {};
+    try {
+      const raw = await webStorage.getItem(PENDING_PROGRESS_SYNC_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          map = parsed as PendingSyncMap;
+        }
+      }
+    } catch {
+      map = {};
+    }
+    const result = await fn(map);
+    try {
+      await webStorage.setItem(PENDING_PROGRESS_SYNC_KEY, JSON.stringify(map));
+    } catch {
+      // Storage full / private mode — in-memory retry still runs for this session.
+    }
+    return result;
+  });
+  pendingMapLock = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function isTransientSyncError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return (
+      err.status === 0 ||
+      err.status === 408 ||
+      err.status === 429 ||
+      err.status >= 500 ||
+      err.code === 'REQUEST_TIMEOUT' ||
+      err.code === 'NETWORK_ERROR' ||
+      err.code === 'REQUEST_ABORTED'
+    );
+  }
+  return true;
+}
+
+async function markProgressPending(gameId: string, resetAttempts = false): Promise<void> {
+  if (!gameId) return;
+  await withPendingMap((map) => {
+    const existing = map[gameId];
+    map[gameId] = {
+      gameId,
+      queuedAt: existing?.queuedAt ?? new Date().toISOString(),
+      attempts: resetAttempts ? 0 : (existing?.attempts ?? 0),
+    };
+  });
+}
+
+async function recordRetryFailure(gameId: string, err: unknown): Promise<PendingSyncEntry | null> {
+  const message = err instanceof Error ? err.message : String(err);
+  return withPendingMap((map) => {
+    const existing = map[gameId];
+    const entry: PendingSyncEntry = {
+      gameId,
+      queuedAt: existing?.queuedAt ?? new Date().toISOString(),
+      attempts: (existing?.attempts ?? 0) + 1,
+      lastError: message.slice(0, 240),
+    };
+    map[gameId] = entry;
+    return entry;
+  });
+}
+
+async function clearProgressPending(gameId: string): Promise<void> {
+  await withPendingMap((map) => {
+    delete map[gameId];
+  });
+}
+
+export async function getPendingProgressSyncIds(): Promise<string[]> {
+  let ids: string[] = [];
+  await withPendingMap((map) => {
+    ids = Object.keys(map);
+  });
+  return ids;
+}
+
+function scheduleRetry(attempts: number): void {
+  if (typeof window === 'undefined' || isBrowserOffline()) return;
+  if (attempts > MAX_AUTO_RETRIES) return;
+  const delayMs = Math.min(
+    RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1),
+    RETRY_MAX_DELAY_MS,
+  );
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void flushPendingProgressSyncs();
+  }, delayMs);
+}
+
 /**
- * Mirrors a locally-validated discovery to the server: idempotent join (creates
+ * Mirrors locally-validated discoveries to the server: idempotent join (creates
  * the participant and pins this team's server-side route), then one `discover`
  * per stop the server has not seen yet, carrying the stop's key.
  *
- * Questions are attested rather than re-sent — the answers live in the AR UI,
- * which already ran the local gate; the server still decides order, join state,
- * completion and the key (see `hunt-gate.service.ts` on omitted `answers`).
- * Any refusal (unreachable, unpublished, out of order, wrong key) stops the
- * shadow and leaves the round on this device; it never rolls back the UI.
+ * Returns:
+ *  - `'synced'` when all local discoveries are confirmed on the server;
+ *  - `'retry'` on offline/timeout/5xx/429 so the queue retries automatically;
+ *  - `'drop'` for device-local hunts or non-retryable 4xx business rejections.
  */
-async function shadowSync(progress: HuntProgress): Promise<void> {
-  if (!isApiConfigured()) return;
+async function shadowSync(snapshot: HuntProgress): Promise<ShadowSyncOutcome> {
+  if (!isApiConfigured()) return 'drop';
+  if (isBrowserOffline()) return 'retry';
+
   try {
+    // Always sync the freshest local progress snapshot rather than a stale closure.
+    const progress = (await localGameRepository.getProgress(snapshot.gameId)) ?? snapshot;
     const game = await localGameRepository.getGame(progress.gameId);
     let entry = await entryFor(progress.gameId);
 
@@ -438,7 +564,7 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
       : game?.shareCode
         ? { shareCode: game.shareCode }
         : {};
-    if (!reference.huntId && !reference.shareCode) return; // device-local hunt
+    if (!reference.huntId && !reference.shareCode) return 'drop'; // device-local hunt
 
     const joinTarget = reference.huntId ?? (await serverIdFor(progress.gameId));
     // No session is not a reason to skip: an anonymous player's round is exactly
@@ -493,7 +619,7 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
 
     const known = new Set(toLocalIds(serverProgress.discoveredCharacterIds, entry));
     const pending = progress.discoveredCharacterIds.filter((id) => !known.has(id));
-    if (pending.length === 0) return;
+    if (pending.length === 0) return 'synced';
 
     for (const localCharId of pending) {
       const character = game?.characters.find((ch) => ch.id === localCharId);
@@ -505,6 +631,7 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
           ...(joined.guestToken ? { guestToken: joined.guestToken } : {}),
         });
         const serverLocalIds = toLocalIds(updated.discoveredCharacterIds, entry);
+        for (const id of serverLocalIds) known.add(id);
         const existingLocal = await localGameRepository.getProgress(progress.gameId);
         // Never overwrite newer local discoveries written while this sync was in flight.
         if (
@@ -524,12 +651,31 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
           });
         }
       } catch (err) {
-        console.warn('[hunts] server discovery skipped:', err);
-        break;
+        if (isTransientSyncError(err)) {
+          console.warn('[hunts] discovery sync deferred (will retry):', err);
+          return 'retry';
+        }
+        console.warn('[hunts] server discovery rejected:', err);
+        return 'drop';
       }
     }
+
+    // Re-check local progress in case another discovery landed while this pass ran.
+    const latestLocal = await localGameRepository.getProgress(progress.gameId);
+    if (
+      latestLocal &&
+      latestLocal.discoveredCharacterIds.some((id) => !known.has(id))
+    ) {
+      return 'retry';
+    }
+    return 'synced';
   } catch (err) {
-    console.warn('[hunts] progress shadow sync skipped:', err);
+    if (isTransientSyncError(err)) {
+      console.warn('[hunts] progress shadow sync deferred (will retry):', err);
+      return 'retry';
+    }
+    console.warn('[hunts] progress shadow sync rejected:', err);
+    return 'drop';
   }
 }
 
@@ -540,14 +686,103 @@ async function shadowSync(progress: HuntProgress): Promise<void> {
 const shadowSyncQueue = new Map<string, Promise<void>>();
 
 function queueShadowSync(progress: HuntProgress): void {
-  const prev = shadowSyncQueue.get(progress.gameId) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(() => shadowSync(progress));
-  shadowSyncQueue.set(progress.gameId, next);
+  const gameId = progress.gameId;
+  const markPromise = markProgressPending(gameId, true);
+  const prev = shadowSyncQueue.get(gameId) ?? Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      await markPromise;
+      const outcome = await shadowSync(progress);
+      if (outcome === 'synced' || outcome === 'drop') {
+        await clearProgressPending(gameId);
+        return;
+      }
+      const entry = await recordRetryFailure(gameId, isBrowserOffline() ? 'Offline' : 'Sync deferred');
+      if (entry) scheduleRetry(entry.attempts);
+    });
+  shadowSyncQueue.set(gameId, next);
   void next.finally(() => {
-    if (shadowSyncQueue.get(progress.gameId) === next) {
-      shadowSyncQueue.delete(progress.gameId);
+    if (shadowSyncQueue.get(gameId) === next) {
+      shadowSyncQueue.delete(gameId);
     }
   });
+}
+
+/**
+ * Retries every hunt with unsynced offline discoveries stored in `webStorage`.
+ * Safe to invoke on `online`, `focus`, `visibilitychange`, or the next save.
+ */
+export async function flushPendingProgressSyncs(
+  options: { resetAttempts?: boolean; excludeGameId?: string } = {},
+): Promise<void> {
+  if (!isApiConfigured() || isBrowserOffline()) return;
+  const ids = await getPendingProgressSyncIds();
+  for (const gameId of ids) {
+    if (options.excludeGameId && gameId === options.excludeGameId) continue;
+    if (shadowSyncQueue.has(gameId)) continue;
+    const localProgress = await localGameRepository.getProgress(gameId);
+    if (!localProgress) {
+      await clearProgressPending(gameId);
+      continue;
+    }
+    if (options.resetAttempts) {
+      await markProgressPending(gameId, true);
+    }
+    const prev = shadowSyncQueue.get(gameId) ?? Promise.resolve();
+    const next = prev
+      .catch(() => undefined)
+      .then(async () => {
+        const outcome = await shadowSync(localProgress);
+        if (outcome === 'synced' || outcome === 'drop') {
+          await clearProgressPending(gameId);
+          return;
+        }
+        const entry = await recordRetryFailure(
+          gameId,
+          isBrowserOffline() ? 'Offline' : 'Sync retry failed',
+        );
+        if (entry) scheduleRetry(entry.attempts);
+      });
+    shadowSyncQueue.set(gameId, next);
+    void next.finally(() => {
+      if (shadowSyncQueue.get(gameId) === next) {
+        shadowSyncQueue.delete(gameId);
+      }
+    });
+  }
+}
+
+/**
+ * Installs idempotent listeners that flush queued offline discoveries when the
+ * device comes back online or the app regains focus/visibility.
+ */
+export function installProgressSyncListeners(): void {
+  if (typeof window === 'undefined' || syncListenersInstalled) return;
+  syncListenersInstalled = true;
+
+  window.addEventListener('online', () => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    void flushPendingProgressSyncs({ resetAttempts: true });
+  });
+
+  window.addEventListener('focus', () => {
+    void flushPendingProgressSyncs();
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void flushPendingProgressSyncs();
+      }
+    });
+  }
+
+  // Kick off any pending discoveries carried over from an earlier session/tab.
+  void flushPendingProgressSyncs();
 }
 
 /**
@@ -693,6 +928,8 @@ export const remoteGameRepository: GameRepository = {
   async saveProgress(progress) {
     await localGameRepository.saveProgress(progress);
     queueShadowSync(progress);
+    installProgressSyncListeners();
+    void flushPendingProgressSyncs({ excludeGameId: progress.gameId });
   },
 
   async getProgress(gameId) {
