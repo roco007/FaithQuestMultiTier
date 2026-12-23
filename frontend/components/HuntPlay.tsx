@@ -14,6 +14,7 @@ import {
   safeLogoUrl,
 } from '../utils/branding';
 import { loadCharacterAssets } from '../services/characterAssets';
+import { trackEvent } from '../lib/observability/analytics';
 import { Modal } from './Modal';
 import { HuntARCamera } from './HuntARCamera';
 import { KeyInHand } from './KeyInHand';
@@ -154,7 +155,17 @@ export function HuntPlay({ onExit }: HuntPlayProps) {
    * parades the end announcement.
    */
   const handleDiscoveryComplete = (result: DiscoverResult) => {
+    trackEvent('stop_discovered', {
+      huntId: result.game.id,
+      stopCount: result.game.characters.length,
+      stopsCleared: result.progress.discoveredCharacterIds.length,
+      isFinal: result.isFinal,
+    });
     if (result.isFinal) {
+      trackEvent('hunt_completed', {
+        huntId: result.game.id,
+        stopCount: result.game.characters.length,
+      });
       setArOpen(false);
       setCelebration(true);
     }
@@ -481,6 +492,10 @@ export function HuntPlay({ onExit }: HuntPlayProps) {
         meetingCharacter={meetingPending ? currentCharacter : null}
         metCharacter={metCharacter}
         onMeetingComplete={() => {
+          trackEvent('meeting_completed', {
+            huntId: activeGame?.id ?? null,
+            stopId: currentCharacter?.id ?? null,
+          });
           setMeetingPending(false);
           setArOpen(false);
         }}

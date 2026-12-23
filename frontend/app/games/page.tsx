@@ -11,6 +11,7 @@ import { buildGameJoinUrl, buildGameShareMessage, currentOrigin, getShareSubject
 import { decodeGameShareCode, encodeGameShareCode } from '../../services/gameRepository';
 import { huntsApi } from '../../lib/api/hunts.api';
 import { isApiConfigured } from '../../lib/api/client';
+import { trackEvent } from '../../lib/observability/analytics';
 import { HuntPlay } from '../../components/HuntPlay';
 import { JoinPreflight } from '../../components/JoinPreflight';
 import { KeyInHand } from '../../components/KeyInHand';
@@ -174,6 +175,11 @@ export default function GamesPage() {
       if (preview) {
         setInvited(preview);
         setInviteStage('confirm');
+        trackEvent('invite_opened', {
+          huntId: preview.id,
+          stopCount: preview.stopCount,
+          hasShareCode: Boolean(preview.shareCode),
+        });
       } else {
         setInviteError('This invite link is damaged or incomplete. Ask the creator to resend it.');
       }
@@ -202,6 +208,11 @@ export default function GamesPage() {
         throw new Error('This invite link is incomplete. Ask the creator to resend it.');
       }
       await joinGame(joinPayload, name);
+      trackEvent('preflight_passed', {
+        huntId: invited.id,
+        stopCount: invited.stopCount,
+        isGuest,
+      });
       setInvited(null);
       setInviteStage('confirm');
       setPlaying(true);
@@ -210,7 +221,7 @@ export default function GamesPage() {
     } finally {
       setJoining(false);
     }
-  }, [invited, joinGame, teamName]);
+  }, [invited, isGuest, joinGame, teamName]);
 
   /** Dismisses the invite from any step, checklist included. */
   const closeInvite = useCallback(() => {

@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { validateEnvironment } from './config/validation.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { captureBackendException } from './common/observability/sentry.js';
 
 /** Every route lives under `/api/v1`; Swagger is served outside that prefix. */
 const API_PREFIX = 'api/v1';
@@ -13,6 +14,14 @@ const SWAGGER_PATH = 'api/docs';
 async function bootstrap(): Promise<void> {
   // Fail before Nest starts if the environment is unusable — see validation.ts.
   validateEnvironment();
+
+  // Capture crashes outside the HTTP request lifecycle when SENTRY_DSN is set.
+  process.on('unhandledRejection', (reason) => {
+    captureBackendException(reason, { source: 'unhandledRejection' });
+  });
+  process.on('uncaughtException', (err) => {
+    captureBackendException(err, { source: 'uncaughtException' });
+  });
 
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
   const config = app.get(ConfigService);

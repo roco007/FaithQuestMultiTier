@@ -6,6 +6,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { GameProvider } from '../context/GameContext';
 import { HuntProvider } from '../context/HuntContext';
 import { LocationProvider } from '../context/LocationContext';
+import { installGlobalErrorHandlers } from '../lib/observability/sentry';
 
 /**
  * Client boundary for every context-driven screen.
@@ -17,6 +18,10 @@ import { LocationProvider } from '../context/LocationContext';
  * page navigation (see `context/LocationContext.tsx`).
  */
 export function Providers({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    installGlobalErrorHandlers();
+  }, []);
+
   return (
     <AuthProvider>
       <GameProvider>

@@ -19,6 +19,7 @@ import {
   Play,
 } from 'lucide-react';
 import { useHunt, DiscoverResult, assertPresentedKey } from '../context/HuntContext';
+import { trackEvent } from '../lib/observability/analytics';
 import type { HuntCharacter } from '../types/hunt';
 import { useGame } from '../context/GameContext';
 import { useDeviceOrientation } from '../hooks/useDeviceOrientation';
@@ -840,6 +841,12 @@ export function HuntARCamera({
         // key earns the right to be asked; the discovery stays locked behind
         // the questions.
         assertPresentedKey(character, keyInput);
+        trackEvent('key_presented', {
+          stopId: character.id,
+          stopOrder: character.order,
+          hasQuestions: true,
+          matched: true,
+        });
         setKeyError(null);
         resetQuiz();
         setPhase('quiz');
@@ -852,8 +859,19 @@ export function HuntARCamera({
         setKeyError('This hunt has nothing left to discover.');
         return;
       }
+      trackEvent('key_presented', {
+        stopId: character.id,
+        stopOrder: character.order,
+        hasQuestions: false,
+        matched: true,
+      });
       beginReveal(result, character);
     } catch (err) {
+      trackEvent('key_presented', {
+        stopId: currentCharacter?.id ?? null,
+        hasQuestions: Boolean(currentCharacter?.questions?.length),
+        matched: false,
+      });
       setKeyError(err instanceof Error ? err.message : 'That key does not match — try again.');
       triggerHaptic('warning');
       playSoundEffect('wrong');

@@ -17,6 +17,11 @@ export interface AppConfig {
     accessTtl: string;
     refreshTtl: string;
   };
+  sentry: {
+    dsn: string | null;
+    environment: string;
+    release: string | null;
+  };
 }
 
 /** Splits `CORS_ORIGIN` ("a,b") into a trimmed list. `["*"]` means "any origin". */
@@ -47,6 +52,11 @@ export default function configuration(): AppConfig {
       refreshSecret: process.env.JWT_REFRESH_SECRET ?? '',
       accessTtl: process.env.JWT_ACCESS_TTL ?? '15m',
       refreshTtl: process.env.JWT_REFRESH_TTL ?? '30d',
+    },
+    sentry: {
+      dsn: process.env.SENTRY_DSN?.trim() || null,
+      environment: process.env.SENTRY_ENVIRONMENT?.trim() || nodeEnv,
+      release: process.env.SENTRY_RELEASE?.trim() || null,
     },
   };
 }

@@ -6,9 +6,11 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { ApiException, codeForStatus } from '../exceptions/api.exception.js';
 import type { ApiErrorBody, ApiErrorResponse } from '../types/error-codes.js';
+import { captureBackendException, scrubString } from '../observability/sentry.js';
+import type { RequestWithId } from '../observability/request-logger.middleware.js';
 
 /**
  * Single exit point for every failure (rule #9).
@@ -24,23 +26,35 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<RequestWithId>();
+    const requestId = request.requestId ?? request.header('x-request-id') ?? undefined;
+    const rawPath = request.originalUrl ?? request.url;
 
     const { status, body } = this.describe(exception);
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      // 500s are a bug: log the stack, never leak it to the client.
+      // 500s are a bug: log the stack, report to Sentry (if configured), never leak it to the client.
       this.logger.error(
-        `${request.method} ${request.url} → ${status}`,
+        `[${requestId ?? 'no-req-id'}] ${request.method} ${scrubString(rawPath)} → ${status}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
+      captureBackendException(exception, {
+        source: 'http',
+        requestId,
+        method: request.method,
+        path: scrubString(rawPath),
+        status,
+        headers: request.headers as Record<string, unknown>,
+        query: request.query as Record<string, unknown>,
+        body: request.body,
+      });
     }
 
     const payload: ApiErrorResponse = {
       success: false,
       error: body,
       timestamp: new Date().toISOString(),
-      path: request.originalUrl ?? request.url,
+      path: scrubString(rawPath),
     };
 
     response.status(status).json(payload);
